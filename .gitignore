@@ -1,0 +1,6 @@
+.env
+.env.*
+*.credentials.json
+credentials*.json
+.DS_Store
+node_modules/

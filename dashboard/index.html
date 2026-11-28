@@ -1,0 +1,884 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Dalfon Clipper</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+[hidden]{display:none !important}
+/* Layout: creator control room. Sticky top bar (page title, refresh, bell, menu), right-hand drawer with pages, one page visible at a time. Dark-first. */
+:root {
+  --bg: #0b0d12; --surface: #12151d; --surface-2: #1a1e2a; --line: #252a38; --fg: #f4f6fb; --muted: #8f97ab;
+  --accent: #2f6bff; --accent-2: #8aa8ff; --accent-soft: #142350; --on-accent: #ffffff;
+  --good: #3fd39b; --good-soft: #0f2e23; --warn: #f5b84a; --warn-soft: #33260c; --crit: #ff6b6b; --crit-soft: #3a1619;
+  --tt: #22d3c5; --ig: #ff5fa8; --yt: #ff5a4e; --overlay: rgba(5, 6, 10, .65);
+  --f-display: "Montserrat", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "Montserrat", system-ui, sans-serif;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f4f6fb; --surface: #ffffff; --surface-2: #eef1f8; --line: #dde2ee; --fg: #0b0d12; --muted: #5c6478;
+  --accent: #2f6bff; --accent-2: #5a7fd6; --accent-soft: #e3ebff; --on-accent: #ffffff;
+  --good: #0f8a5c; --good-soft: #d9f4e8; --warn: #a35f00; --warn-soft: #fdecd2; --crit: #c8303f; --crit-soft: #fbdfe2;
+  --tt: #0aa89c; --ig: #d8347f; --yt: #e03a2f; --overlay: rgba(11, 13, 18, .35); color-scheme: light; }
+
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--fg); }
+body { font-family: var(--f-body); font-size: 14px; line-height: 1.5; }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+h1, h2, h3 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: 22px; font-weight: 800; }
+h2 { font-size: 16px; font-weight: 700; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.muted { color: var(--muted); }
+button, select, input, textarea { font: inherit; color: var(--fg); }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.topbar-in { max-width: 1240px; margin: 0 auto; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: grid; place-items: center; color: var(--on-accent); font-family: var(--f-display); font-weight: 800; font-size: 14px; flex: none; }
+.brand-t { display: grid; min-width: 0; }
+.brand-t small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.src[data-state="live"] .dot { background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
+.src[data-state="demo"] .dot { background: var(--warn); }
+.src[data-state="error"] .dot { background: var(--crit); }
+.icon-btn { position: relative; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; flex: none; }
+.icon-btn:hover { border-color: var(--accent); }
+.icon-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-2); color: var(--on-accent); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.spin svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 560px) { .src-text { display: none; } .brand-t small { display: none; } }
+
+main { max-width: 1240px; margin: 0 auto; padding-block: 20px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+.page { display: grid; gap: 16px; }
+.page-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; justify-content: space-between; }
+.page-head p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+.notice { padding: 12px 16px; border-radius: 12px; background: var(--warn-soft); border: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.notice[data-kind="crit"] { background: var(--crit-soft); }
+.notice p { margin: 0; max-width: 80ch; }
+
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 13px; text-decoration: none; color: var(--fg); }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.pink { background: var(--accent-2); border-color: var(--accent-2); color: var(--on-accent); }
+.btn.small { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+.btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn[disabled] { opacity: .55; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; min-width: 0; }
+.kpi .v { font-family: var(--f-display); font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.kpi .s { font-size: 12px; color: var(--muted); }
+.kpi.hero { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: 0; color: var(--on-accent); }
+.kpi.hero .label, .kpi.hero .s { color: var(--on-accent); opacity: .85; }
+.up { color: var(--good); } .down { color: var(--crit); }
+
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.c4 { grid-column: span 4; } .c5 { grid-column: span 5; } .c6 { grid-column: span 6; } .c7 { grid-column: span 7; } .c8 { grid-column: span 8; } .c12 { grid-column: span 12; }
+@media (max-width: 960px) { .c4, .c5, .c6, .c7, .c8 { grid-column: span 12; } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.chart-box { position: relative; height: 240px; min-width: 0; }
+.chart-box.short { height: 200px; }
+.chart-box.tall { height: 300px; }
+.chart-fallback { color: var(--muted); padding: 20px 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; padding: 5px 10px; font-size: 12px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.empty { color: var(--muted); padding: 10px 0; }
+
+.list { display: grid; }
+.row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row-t { display: grid; min-width: 0; }
+.row-t a, .row-t b { font-weight: 600; color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-t a:hover { color: var(--accent); text-decoration: underline; }
+.row-t small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-n { text-align: right; display: grid; }
+.row-n small { color: var(--muted); font-size: 12px; }
+.pf { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-family: var(--f-display); font-weight: 800; font-size: 11px; color: var(--on-accent); }
+.pf.tiktok { background: var(--tt); } .pf.instagram { background: var(--ig); } .pf.youtube { background: var(--yt); } .pf.none { background: var(--muted); }
+
+.accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.acc { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: grid; gap: 10px; min-width: 0; }
+.acc-top { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.acc-big { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.acc-big .v { font-family: var(--f-display); font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.delta { font-family: var(--f-mono); font-size: 12px; padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--muted); }
+.delta.up { background: var(--good-soft); color: var(--good); } .delta.down { background: var(--crit-soft); color: var(--crit); }
+.acc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.acc-stats div { display: grid; min-width: 0; }
+.err { font-size: 12px; color: var(--crit); background: var(--crit-soft); border-radius: 8px; padding: 6px 8px; overflow-wrap: anywhere; }
+.spark { display: block; width: 100%; height: 36px; }
+
+.tablewrap { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
+table { width: 100%; border-collapse: collapse; min-width: 760px; }
+th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th.r, td.r { text-align: right; }
+td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+.ct { display: grid; gap: 2px; max-width: 320px; }
+.ct a, .ct span.t { color: var(--fg); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct small { color: var(--muted); font-size: 12px; }
+.score { display: inline-grid; place-items: center; min-width: 40px; padding: 2px 8px; border-radius: 7px; font-family: var(--f-mono); }
+.score.hot { background: var(--accent-2); color: var(--on-accent); } .score.warm { background: var(--warn-soft); color: var(--warn); } .score.cold { background: var(--surface-2); color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.p-posted, .p-done { background: var(--good-soft); color: var(--good); }
+.p-awaiting_approval, .p-busy { background: var(--warn-soft); color: var(--warn); }
+.p-approved, .p-idea { background: var(--accent-soft); color: var(--accent); }
+.p-rejected { background: var(--surface-2); color: var(--muted); }
+.p-failed { background: var(--crit-soft); color: var(--crit); }
+.p-processing { background: var(--accent-soft); color: var(--accent); }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--muted); margin-right: 4px; }
+.tag.br { background: var(--accent-soft); color: var(--accent); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.chip .c { opacity: .65; margin-left: 4px; }
+input[type="search"], input[type="text"], input[type="number"], input[type="date"], input[type="url"], select, textarea { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); min-width: 0; width: 100%; }
+textarea { resize: vertical; min-height: 70px; }
+.form { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
+.form label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.form .wide { grid-column: 1 / -1; }
+
+.jobs { display: grid; gap: 10px; }
+.job { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); min-width: 0; }
+.job-top { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; min-width: 0; }
+.job-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.step { height: 5px; border-radius: 3px; background: var(--line); }
+.step.done { background: var(--accent); }
+.step.now { background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--line) var(--p, 50%)); }
+.job.failed .step.now { background: var(--crit); }
+.job-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; }
+
+.ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.idea { background: var(--surface-2); border-radius: 14px; padding: 14px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.idea h3 { font-size: 15px; }
+.idea p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.idea .actions { margin-top: 4px; }
+.idea.suggest { border: 1px dashed var(--accent); background: transparent; }
+
+.overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 40; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(330px, 88vw); z-index: 50; background: var(--surface); border-left: 1px solid var(--line);
+  padding-top: calc(env(safe-area-inset-top, 0px) + 16px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-left: 16px;
+  display: flex; flex-direction: column; gap: 6px; transform: translateX(100%); transition: transform .22s ease; overflow-y: auto; }
+.drawer.open { transform: none; }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.nav-item { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; border: 0; background: transparent; text-align: left; width: 100%; }
+.nav-item:hover { background: var(--surface-2); }
+.nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.nav-item svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.nav-item span.t { flex: 1; }
+.nav-item small { color: var(--muted); font-size: 11px; }
+.nav-item .manual { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
+.drawer-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
+
+.notif-panel { position: fixed; z-index: 45; top: calc(env(safe-area-inset-top, 0px) + 66px); right: max(16px, env(safe-area-inset-right, 0px)); width: min(380px, calc(100vw - 32px)); max-height: min(70vh, 560px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.35); padding: 12px; display: grid; gap: 6px; align-content: start; }
+.notif { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 10px; padding: 10px; border-radius: 12px; border: 0; background: transparent; text-align: left; width: 100%; }
+.notif:hover { background: var(--surface-2); }
+.notif .sev { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--accent); }
+.notif .sev.good { background: var(--good); } .notif .sev.warn { background: var(--warn); } .notif .sev.crit { background: var(--crit); }
+.notif b { display: block; font-weight: 600; }
+.notif small { color: var(--muted); font-size: 12px; }
+.notif.unseen { background: var(--accent-soft); }
+.notif-list-page .notif { border-bottom: 1px solid var(--line); border-radius: 0; }
+
+.toast { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-weight: 600; }
+footer { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; }
+@media (prefers-reduced-motion: reduce) { .drawer { transition: none; } .spin svg { animation: none; } }
+
+/* Dalfon Digital Technologies brand: ink black, white, electric blue, Montserrat */
+h1, h2, h3 { font-weight: 700; letter-spacing: 0; }
+.dl-mark { width: 36px; height: 36px; flex: none; display: block; }
+.dl-word { display: grid; line-height: 1; padding-right: 14px; margin-right: 4px; border-right: 1px solid var(--line); }
+.dl-word b { font-family: var(--f-display); font-weight: 800; font-size: 17px; letter-spacing: .2em; color: var(--fg); }
+.dl-word i { font-style: normal; font-family: var(--f-display); font-weight: 600; font-size: 7.5px; letter-spacing: .32em; color: var(--accent-2); margin-top: 4px; }
+.brand-t small { letter-spacing: .24em; text-transform: uppercase; font-size: 10px; color: var(--accent-2); font-weight: 600; }
+.topbar { border-bottom: 0 !important; box-shadow: inset 0 -3px 0 var(--accent); }
+.label { letter-spacing: .2em; }
+.kpi.hero { background: var(--surface) !important; color: var(--fg) !important; border: 1px solid var(--accent) !important; box-shadow: inset 0 3px 0 var(--accent); }
+.kpi.hero .label { color: var(--accent-2) !important; }
+.kpi .v { font-family: var(--f-display); font-weight: 700; }
+.badge { background: var(--accent) !important; }
+.btn.pink { background: var(--accent) !important; border-color: var(--accent) !important; }
+.score.hot { background: var(--accent) !important; }
+.jicon { width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; }
+.jicon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.drawer-head .dl-word { border-right: 0; display: grid !important; }
+@media (max-width: 700px) { .dl-word { display: none; } }
+</style>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <svg class="dl-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#fff"/><path d="M21 15h11a17 17 0 0 1 0 34H21z" fill="none" stroke="#0b0d12" stroke-width="5.5" stroke-linejoin="round"/><path d="M21 32h14" stroke="#2f6bff" stroke-width="5.5" stroke-linecap="round"/></svg><span class="dl-word" aria-label="Dalfon Digital Technologies"><b>DALFON</b><i>DIGITAL TECHNOLOGIES</i></span>
+      <div class="brand-t"><h1 id="pageTitle">Overzicht</h1><small id="pageSub">Dalfon Clipper</small></div>
+    </div>
+    <span class="src" id="src" data-state="demo"><span class="dot"></span><span class="src-text" id="srcText">Voorbeelddata</span></span>
+    <button class="icon-btn" id="refresh" type="button" aria-label="Vernieuwen" title="Vernieuwen"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+    <button class="icon-btn" id="bell" type="button" aria-label="Meldingen" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge" id="bellCount" hidden>0</span></button>
+    <button class="icon-btn" id="menuBtn" type="button" aria-label="Menu openen" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  </div>
+</header>
+
+<div class="overlay" id="overlay" hidden></div>
+<nav class="drawer" id="drawer" aria-label="Pagina's" aria-hidden="true">
+  <div class="drawer-head"><span style="display:flex;align-items:center;gap:10px"><svg class="dl-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#fff"/><path d="M21 15h11a17 17 0 0 1 0 34H21z" fill="none" stroke="#0b0d12" stroke-width="5.5" stroke-linejoin="round"/><path d="M21 32h14" stroke="#2f6bff" stroke-width="5.5" stroke-linecap="round"/></svg><span class="dl-word"><b>DALFON</b><i>CLIPPER</i></span></span><button class="icon-btn" id="menuClose" type="button" aria-label="Menu sluiten"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div id="navItems"></div>
+  <div class="drawer-foot"><span id="drawerSrc">&nbsp;</span><span>Automatisch: clips elke minuut, accounts elke 6 uur. Money made en ideeën vul je zelf in.</span></div>
+</nav>
+<div class="notif-panel" id="notifPanel" hidden role="dialog" aria-label="Meldingen"></div>
+
+<main>
+  <div class="notice" id="notice" hidden><p id="noticeText"></p><button id="noticeBtn" type="button" class="btn primary small" hidden>Geef toegang tot n8n</button></div>
+  <div id="view"></div>
+  <footer><span id="updated">&nbsp;</span><span>DALFON Digital Technologies · Building the future, digitally.</span></footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  // ---------------- config ----------------
+  const SERVER = "n8n", TOOL = "get_data_table_rows", PROJECT = "gMc58apMkW8BTy5e", PAGE = 100, DAY = 864e5;
+  const TABLES = { clips: "iUfuG5haLK6KLdJr", stats: "WTqs5W1aopjFpq0z", posts: "qw7lh7MI5cAdt1Gp", payouts: "s4BUmig6BRjDw51w", audience: "jiUhwGS0ZGkp65yg" };
+  const REFRESH = { clips: 60000, stats: 300000, posts: 300000, payouts: 600000, audience: 900000 };
+  const ICONS = {
+    home: '<path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/>',
+    clips: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/>',
+    stats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    views: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    engagement: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
+    crowd: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M22 20c0-3-2-5.2-5-5.8"/>',
+    ideas: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
+    money: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+    bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>', ext: '<path d="M14 3h7v7M10 14 21 3M21 14v7H3V3h7"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+    jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>'
+  };
+  const PAGES = [
+    { id: "overzicht", t: "Overzicht", sub: "Alles in één oogopslag", icon: "home" },
+    { id: "clips", t: "Clips", sub: "Je AI clipper: jobs, scores en goedkeuring", icon: "clips" },
+    { id: "jobs", t: "Jobs", sub: "Wat je clipper nu doet en eerder deed", icon: "jobs" },
+    { id: "stats", t: "Stats", sub: "Volgers en groei per account", icon: "stats" },
+    { id: "views", t: "Views", sub: "Hoe vaak je posts bekeken worden", icon: "views" },
+    { id: "engagement", t: "Engagement", sub: "Likes, reacties en interactie", icon: "engagement" },
+    { id: "crowd", t: "Crowd", sub: "Wie je volgers en kijkers zijn", icon: "crowd" },
+    { id: "ideeen", t: "Clip-ideeën", sub: "Ideeën bewaren en laten bedenken", icon: "ideas", manual: true },
+    { id: "money", t: "Money made", sub: "Wat je verdient, per bron en account", icon: "money", manual: true },
+    { id: "meldingen", t: "Meldingen", sub: "Alles wat je aandacht nodig heeft", icon: "bell", hidden: true }
+  ];
+  const STAGES = ["queued", "downloading", "transcribing", "scoring", "rendering"];
+  const STAGE_NL = { queued: "In wachtrij", downloading: "Downloaden", transcribing: "Transcriberen", scoring: "Scoren", rendering: "Renderen", done: "Klaar", failed: "Mislukt" };
+  const STATUS_NL = { awaiting_approval: "Wacht op goedkeuring", approved: "Goedgekeurd", posted: "Gepost", rejected: "Afgewezen", failed: "Mislukt", processing: "Bezig" };
+  const PF = { tiktok: { n: "TikTok", s: "TT", c: "--tt" }, instagram: { n: "Instagram", s: "IG", c: "--ig" }, youtube: { n: "YouTube", s: "YT", c: "--yt" } };
+  const SOURCES = ["Whop", "Vyro", "Clipping.net", "YouTube", "TikTok Creator Rewards", "Brand deal", "Anders"];
+  const IDEA_NL = { idea: "Idee", busy: "Bezig", done: "Gepost" };
+
+  // ---------------- state ----------------
+  const state = { live: {}, demo: true, clips: [], stats: [], posts: [], payouts: [], audience: [], money: [], ideas: [], suggestions: [],
+    stamp: null, page: "overzicht", ui: { metric: "views", pf: "all", filter: "all", q: "", range: 30, crowdPf: "all", money: "all" }, dbState: "loading" };
+  let mcp = null, db = null, sample = null; const unwatch = {}; const charts = {};
+
+  // ---------------- helpers ----------------
+  const $ = (id) => document.getElementById(id);
+  const n = (v) => { const x = typeof v === "number" ? v : parseFloat(v); return isFinite(x) ? x : 0; };
+  const nn = (v) => (v === null || v === undefined || v === "") ? null : n(v);
+  const money = (v) => "$" + n(v).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const compact = (v) => { v = n(v); const a = Math.abs(v); if (a >= 1e6) return (v / 1e6).toLocaleString("nl-NL", { maximumFractionDigits: 1 }) + "M"; if (a >= 1e4) return Math.round(v / 1e3).toLocaleString("nl-NL") + "K"; if (a >= 1e3) return (v / 1e3).toLocaleString("nl-NL", { maximumFractionDigits: 1 }) + "K"; return Math.round(v).toLocaleString("nl-NL"); };
+  const pct = (v) => (n(v) * 100).toLocaleString("nl-NL", { maximumFractionDigits: 1 }) + "%";
+  const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + compact(Math.abs(v));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeUrl = (u) => (typeof u === "string" && /^https:\/\//i.test(u)) ? u : null;
+  const toDate = (v) => { if (!v) return null; const d = new Date(v); return isNaN(d) ? null : d; };
+  const dayKey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const fdate = (d) => d ? d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" }) : "–";
+  const ago = (d) => { if (!d) return ""; const h = (Date.now() - d.getTime()) / 36e5; if (h < 1) return "net"; if (h < 24) return Math.round(h) + " uur geleden"; const dd = Math.round(h / 24); return dd === 1 ? "gisteren" : dd + " dagen geleden"; };
+  const within = (d, days) => d && Date.now() - d.getTime() <= days * DAY;
+  const handle = (a) => "@" + String(a || "").replace(/^@/, "");
+  const accKey = (pf, acc) => (pf || "") + ":" + String(acc || "").replace(/^@/, "").toLowerCase();
+  const icon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>`;
+  const pfBadge = (p) => { const x = PF[p]; return `<span class="pf ${x ? esc(p) : "none"}" aria-label="${esc(x ? x.n : "Onbekend")}">${esc(x ? x.s : "?")}</span>`; };
+  const cssv = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2400); }
+  const days = (count) => { const out = []; for (let i = count - 1; i >= 0; i--) { const d = new Date(Date.now() - i * DAY); out.push({ k: dayKey(d), d }); } return out; };
+  const engRate = (p) => p.views ? (p.likes + p.comments) / p.views : null;
+
+  // ---------------- normalizers ----------------
+  function normClip(r) {
+    const stage = String(r.stage || "").toLowerCase(); let status = String(r.status || "").toLowerCase();
+    if (!status) status = stage === "failed" ? "failed" : (stage && stage !== "done") ? "processing" : "awaiting_approval";
+    return { id: String(r.clip_id || r.id), title: r.title || "Naamloze clip", clip_url: r.clip_url, score: nn(r.viral_score), language: r.language || "",
+      brainrot: r.brainrot === true || r.brainrot === "true" || r.brainrot === 1, stage, progress: n(r.progress), status,
+      platform: String(r.platform || "").toLowerCase(), account: r.account || "", campaign: r.campaign || "Geen campagne",
+      views: n(r.views), earnings: n(r.earnings), error: r.error || "", created: toDate(r.createdAt || r.created_at), posted: toDate(r.posted_at), updated: toDate(r.updatedAt) };
+  }
+  const normStat = (r) => ({ platform: String(r.platform || "").toLowerCase(), account: r.account || "", name: r.account_name || r.account || "", date: r.snapshot_date || "",
+    followers: nn(r.followers), gained30: nn(r.followers_gained_30d), views30: nn(r.views_30d), likes: nn(r.likes_total), posts: nn(r.posts_count),
+    earn30: nn(r.earnings_30d), error: r.error || "", updated: toDate(r.updatedAt || r.createdAt) });
+  const normPost = (r) => ({ id: r.post_key || r.id, platform: String(r.platform || "").toLowerCase(), account: r.account || "", title: r.title || "Post", url: r.url,
+    views: nn(r.views), likes: n(r.likes), comments: n(r.comments), published: toDate(r.published_at) });
+  const normPay = (r) => ({ id: "n8n-" + r.id, account: r.account || "", platform: String(r.platform || "").toLowerCase(), source: r.campaign || "Anders", amount: n(r.amount), date: toDate(r.paid_at || r.createdAt), note: r.note || "", origin: "n8n" });
+  const normAud = (r) => ({ platform: String(r.platform || "").toLowerCase(), account: r.account || "", dim: r.dimension, label: r.label, value: n(r.value), unit: r.unit || "" });
+
+  // ---------------- example data ----------------
+  function demo() {
+    const now = Date.now();
+    const accs = [
+      { platform: "tiktok", account: "clipsbydavid", name: "Clips by David", f: 18420, g: 2310, v: 1240000, posts: 142 },
+      { platform: "instagram", account: "clipsbydavid", name: "Clips by David", f: 6210, g: 840, v: 388000, posts: 96 },
+      { platform: "youtube", account: "@clipsbydavid", name: "Clips by David", f: 3950, g: 610, v: 512000, posts: 88, earn: 41.37 }
+    ];
+    const stats = [];
+    accs.forEach((a) => { for (let d = 29; d >= 0; d--) { const k = new Date(now - d * DAY);
+      stats.push({ platform: a.platform, account: a.account, account_name: a.name, snapshot_date: dayKey(k), followers: Math.round(a.f - a.g * d / 30 + ((d * 7) % 5) * 9),
+        followers_gained_30d: a.platform === "tiktok" ? null : a.g, views_30d: a.v, posts_count: a.posts - Math.floor(d / 2), earnings_30d: a.earn ?? null, updatedAt: k.toISOString() }); } });
+    const titles = ["Hij zegt dit live op tv", "De duurste fout van zijn carrière", "Podcast moment: 'ik was blut'", "Gamer rage compilatie", "Streamer krijgt onverwachte donatie", "Comedian roast het publiek", "3 fouten die beginners maken", "Interview loopt volledig uit de hand", "Dit trucje bespaart je uren", "Coach reageert op viral clip", "Waarom niemand dit weet over sparen", "Ondernemer legt zijn eerste 10K uit"];
+    const posts = []; for (let i = 0; i < 24; i++) { const pf = ["tiktok", "instagram", "youtube"][i % 3]; const v = Math.round(6000 + ((i * 7919) % 17) * 9000 / (1 + (i % 5) * 0.3));
+      posts.push({ post_key: "d" + i, platform: pf, account: accs[i % 3].account, title: titles[i % titles.length], url: "", views: i === 2 ? 240000 : v, likes: Math.round(v * (0.04 + (i % 4) * 0.012)), comments: Math.round(v * 0.004 + i), published_at: new Date(now - (i * 0.55 + 0.15) * DAY).toISOString() }); }
+    const clips = titles.slice(0, 9).map((t, i) => ({ clip_id: "c" + i, title: t, viral_score: [91, 84, 88, 95, 86, 90, 71, 78, 82][i], language: i % 3 ? "nl" : "en", brainrot: i % 4 === 0,
+      stage: "done", status: i < 5 ? "posted" : i === 5 || i === 6 ? "awaiting_approval" : i === 7 ? "rejected" : "approved", platform: ["tiktok", "instagram", "youtube"][i % 3], account: "clipsbydavid",
+      campaign: ["Whop", "Vyro", "Clipping.net"][i % 3], views: i < 5 ? 40000 + i * 21000 : 0, earnings: 0, createdAt: new Date(now - (i + 0.5) * DAY).toISOString(), posted_at: i < 5 ? new Date(now - (i * 0.8 + 0.2) * DAY).toISOString() : null }));
+    clips.push({ clip_id: "j1", title: "Lex Fridman aflevering 412", campaign: "Whop", stage: "rendering", progress: 60, createdAt: new Date(now - 9e5).toISOString() });
+    clips.push({ clip_id: "j2", title: "Twitch VOD – avondstream", campaign: "Vyro", stage: "transcribing", progress: 30, createdAt: new Date(now - 3e5).toISOString() });
+    clips.push({ clip_id: "j3", title: "YouTube podcast #88", stage: "failed", error: "Bestand groter dan 25 MB voor Whisper", createdAt: new Date(now - 4e6).toISOString() });
+    const audience = [];
+    [["NL", 41], ["BE", 14], ["US", 12], ["DE", 7], ["GB", 6], ["SR", 4]].forEach(([c, v]) => audience.push({ platform: "instagram", account: "clipsbydavid", dimension: "country", label: c, value: v * 62, unit: "followers" }));
+    [["13-17", 9], ["18-24", 46], ["25-34", 31], ["35-44", 10], ["45-54", 4]].forEach(([c, v]) => audience.push({ platform: "instagram", account: "clipsbydavid", dimension: "age", label: c, value: v * 62, unit: "followers" }));
+    [["M", 71], ["F", 27], ["U", 2]].forEach(([c, v]) => audience.push({ platform: "instagram", account: "clipsbydavid", dimension: "gender", label: c, value: v * 62, unit: "followers" }));
+    return { clips, stats, posts, audience };
+  }
+
+  // ---------------- derived ----------------
+  function accounts() {
+    const map = {};
+    state.stats.forEach((s) => { if (!s.platform) return; const k = accKey(s.platform, s.account); (map[k] = map[k] || { key: k, platform: s.platform, account: s.account, snaps: [] }).snaps.push(s); });
+    const realYt = state.stats.some((s) => s.platform === "youtube" && s.account !== "youtube");
+    return Object.values(map).filter((a) => !(realYt && a.account === "youtube")).map((a) => {
+      a.snaps.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
+      const last = a.snaps[a.snaps.length - 1];
+      const withF = a.snaps.filter((s) => s.followers !== null);
+      const cutoff = dayKey(new Date(Date.now() - 30 * DAY));
+      const base = withF.find((s) => s.date >= cutoff);
+      let gained = last.gained30, gainedLabel = "30 dagen";
+      if (gained === null && base && withF.length > 1 && last.followers !== null) { gained = last.followers - base.followers; gainedLabel = base.date === last.date ? null : "sinds " + fdate(new Date(base.date)); }
+      const posts = state.posts.filter((p) => accKey(p.platform, p.account) === a.key);
+      const eng = posts.filter((p) => p.views).reduce((s, p) => [s[0] + p.likes + p.comments, s[1] + p.views], [0, 0]);
+      return { ...a, last, name: last.name, followers: last.followers, gained, gainedLabel, views30: last.views30, posts: last.posts, ytRev: last.earn30, error: last.error, updated: last.updated,
+        series: withF.slice(-30), engagement: eng[1] ? eng[0] / eng[1] : null };
+    }).sort((x, y) => (y.followers || 0) - (x.followers || 0));
+  }
+  function moneyEntries() {
+    const manual = state.money.map((m) => ({ id: m.id, account: m.account || "", platform: m.platform || "", source: m.source || "Anders", amount: n(m.amount), date: toDate(m.date), note: m.note || "", origin: "manual" }));
+    const yt = accounts().filter((a) => a.ytRev).map((a) => ({ id: "yt-" + a.key, account: a.account, platform: "youtube", source: "YouTube (automatisch)", amount: a.ytRev, date: a.updated, note: "Geschatte YouTube-inkomsten, laatste 30 dagen", origin: "auto" }));
+    return manual.concat(state.payouts, yt).sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0));
+  }
+
+  // ---------------- notifications ----------------
+  function notifications() {
+    const out = []; const accs = accounts();
+    state.clips.filter((c) => c.status === "awaiting_approval").forEach((c) => out.push({ id: "wait-" + c.id, sev: "warn", title: "Clip wacht op je goedkeuring", text: c.title + " · keur goed in Telegram", at: c.updated || c.created, page: "clips" }));
+    state.clips.filter((c) => c.stage === "failed" && within(c.created, 3)).forEach((c) => out.push({ id: "fail-" + c.id, sev: "crit", title: "Clip mislukt", text: c.title + (c.error ? ": " + c.error : ""), at: c.updated || c.created, page: "clips" }));
+    accs.filter((a) => a.error).forEach((a) => out.push({ id: "err-" + a.key + "-" + a.last.date, sev: "crit", title: (PF[a.platform]?.n || a.platform) + "-koppeling werkt niet", text: a.error, at: a.updated, page: "stats" }));
+    accs.forEach((a) => {
+      const s = a.series; if (s.length < 2) return; const prev = s[s.length - 2].followers, cur = s[s.length - 1].followers;
+      [1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000].forEach((m) => { if (prev < m && cur >= m) out.push({ id: "ms-" + a.key + "-" + m, sev: "good", title: "Mijlpaal: " + compact(m) + " volgers", text: (PF[a.platform]?.n || "") + " " + handle(a.account), at: a.updated, page: "stats" }); });
+    });
+    const avg = {}; state.posts.forEach((p) => { if (p.views === null) return; const k = accKey(p.platform, p.account); avg[k] = avg[k] || [0, 0]; avg[k][0] += p.views; avg[k][1]++; });
+    state.posts.filter((p) => within(p.published, 7) && p.views !== null).forEach((p) => { const a = avg[accKey(p.platform, p.account)]; const mean = a ? a[0] / a[1] : 0;
+      if (p.views >= 10000 && p.views >= 2 * mean) out.push({ id: "viral-" + p.id, sev: "good", title: "Gaat hard: " + compact(p.views) + " views", text: p.title + " · " + (PF[p.platform]?.n || ""), at: p.published, page: "views" }); });
+    const new24 = state.posts.filter((p) => within(p.published, 1)).length;
+    if (new24) out.push({ id: "new-" + dayKey(new Date()), sev: "info", title: new24 + (new24 === 1 ? " nieuwe post" : " nieuwe posts") + " vandaag", text: "Bekijk hoe ze het doen", at: new Date(), page: "views" });
+    const now = new Date(); const thisMonth = moneyEntries().filter((m) => m.origin === "manual" && m.date && m.date.getMonth() === now.getMonth() && m.date.getFullYear() === now.getFullYear());
+    if (!state.demo && now.getDate() >= 25 && !thisMonth.length && db) out.push({ id: "money-" + now.getFullYear() + "-" + now.getMonth(), sev: "info", title: "Uitbetalingen invullen", text: "Je hebt deze maand nog niets bij Money made gezet", at: now, page: "money" });
+    return out.sort((a, b) => (b.at?.getTime() || 0) - (a.at?.getTime() || 0));
+  }
+  const seen = () => new Set(store.get("hq.seen", []));
+  function markSeen(ids) { const s = seen(); ids.forEach((i) => s.add(i)); store.set("hq.seen", Array.from(s).slice(-400)); updateBell(); }
+  function updateBell() { const list = notifications(); const s = seen(); const c = list.filter((x) => !s.has(x.id)).length; $("bellCount").hidden = !c; $("bellCount").textContent = c > 9 ? "9+" : c; return list; }
+  function notifHtml(list, limit) {
+    const s = seen(); if (!list.length) return `<div class="empty">Geen meldingen. Alles loopt.</div>`;
+    return list.slice(0, limit || list.length).map((x) => `<button type="button" class="notif ${s.has(x.id) ? "" : "unseen"}" data-go="${esc(x.page)}"><span class="sev ${esc(x.sev)}"></span><span><b>${esc(x.title)}</b><small>${esc(x.text)}${x.at ? " · " + esc(ago(x.at)) : ""}</small></span></button>`).join("");
+  }
+  function renderNotifPanel() {
+    const list = notifications();
+    $("notifPanel").innerHTML = `<div class="card-head" style="padding:4px 6px"><h2>Meldingen</h2><button type="button" class="btn small" id="markAll">Alles gelezen</button></div>${notifHtml(list, 8)}${list.length > 8 ? `<button type="button" class="btn small" data-go="meldingen">Alle ${list.length} meldingen</button>` : ""}`;
+  }
+
+  // ---------------- charts ----------------
+  function chart(id, cfg) {
+    const el = $(id); if (!el) return;
+    if (typeof Chart === "undefined") { el.parentElement.innerHTML = `<div class="chart-fallback">De grafiek kon niet laden. Vernieuw de pagina.</div>`; return; }
+    if (charts[id]) { charts[id].destroy(); }
+    const fg = cssv("--muted"), line = cssv("--line");
+    Chart.defaults.font.family = "Inter, system-ui, sans-serif"; Chart.defaults.color = fg; Chart.defaults.borderColor = line;
+    cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: matchMedia("(prefers-reduced-motion: reduce)").matches ? false : { duration: 400 },
+      plugins: { legend: { labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } }, tooltip: { backgroundColor: cssv("--surface-2"), titleColor: cssv("--fg"), bodyColor: cssv("--fg"), borderColor: line, borderWidth: 1, padding: 10 } } }, cfg.options || {});
+    charts[id] = new Chart(el, cfg);
+  }
+  function destroyCharts() { Object.keys(charts).forEach((k) => { try { charts[k].destroy(); } catch (e) {} delete charts[k]; }); }
+  const pfColor = (p) => cssv(PF[p] ? PF[p].c : "--muted");
+  const axis = (fmt) => ({ grid: { color: cssv("--line") }, ticks: { callback: (v) => fmt ? fmt(v) : v } });
+  const xaxis = () => ({ grid: { display: false } });
+
+  // ---------------- components ----------------
+  function kpi(label, value, sub, hero) { return `<div class="kpi ${hero ? "hero" : ""}"><span class="label">${esc(label)}</span><span class="v">${esc(value)}</span><span class="s">${sub || "&nbsp;"}</span></div>`; }
+  function spark(series) {
+    const vals = series.map((s) => s.followers); if (vals.length < 2) return "";
+    const W = 220, H = 36, min = Math.min(...vals), max = Math.max(...vals), span = Math.max(1, max - min);
+    const pts = vals.map((v, i) => [(i / (vals.length - 1)) * (W - 4) + 2, H - 4 - ((v - min) / span) * (H - 8)]);
+    const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" "); const l = pts[pts.length - 1];
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d} L${l[0].toFixed(1)} ${H} L2 ${H} Z" fill="var(--accent-soft)"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function accountCards(accs) {
+    if (!accs.length) return `<div class="card"><b>Nog geen accounts gekoppeld.</b><span class="muted">Koppel TikTok, Instagram en YouTube in n8n. De workflow "AI Clipper – Account statistieken" leest ze elke 6 uur uit en ze verschijnen hier vanzelf.</span></div>`;
+    return `<div class="accounts">${accs.map((a) => {
+      const g = a.gained; const delta = g === null || a.gainedLabel === null ? "" : `<span class="delta ${g > 0 ? "up" : g < 0 ? "down" : ""}">${esc(signed(g))} ${esc(a.gainedLabel)}</span>`;
+      const failed = a.error && a.followers === null;
+      return `<article class="acc"><div class="acc-top">${pfBadge(a.platform)}<div class="row-t"><b>${esc(a.name || handle(a.account))}</b><small>${esc(PF[a.platform]?.n || a.platform)} · ${esc(handle(a.account))}</small></div></div>
+        ${failed ? `<div class="err">${esc(a.error)}</div>` : `<div class="acc-big"><span class="v">${a.followers === null ? "–" : esc(compact(a.followers))}</span><span class="muted" style="font-size:12px">volgers</span>${delta}</div>${spark(a.series)}
+        <div class="acc-stats"><div><span class="label">Views 30d</span><span class="num">${a.views30 === null ? "–" : esc(compact(a.views30))}</span></div><div><span class="label">Posts</span><span class="num">${a.posts === null ? "–" : esc(compact(a.posts))}</span></div><div><span class="label">Engagement</span><span class="num">${a.engagement === null ? "–" : esc(pct(a.engagement))}</span></div></div>
+        ${a.error ? `<div class="err">${esc(a.error)}</div>` : ""}`}</article>`; }).join("")}</div>`;
+  }
+  function postRows(list, metric) {
+    if (!list.length) return `<div class="empty">Nog geen posts gevonden.</div>`;
+    return `<div class="list">${list.map((p) => { const url = safeUrl(p.url); const t = url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : `<b>${esc(p.title)}</b>`;
+      const main = metric === "eng" ? (engRate(p) === null ? "–" : pct(engRate(p))) : (p.views === null ? "–" : compact(p.views));
+      const sub = metric === "eng" ? compact(p.likes) + " likes · " + compact(p.comments) + " reacties" : compact(p.likes) + " likes";
+      return `<div class="row">${pfBadge(p.platform)}<div class="row-t">${t}<small>${esc(handle(p.account))} · ${esc(ago(p.published))}</small></div><div class="row-n"><span class="num">${esc(main)}</span><small>${esc(sub)}</small></div></div>`; }).join("")}</div>`;
+  }
+  function jobsHtml() {
+    const jobs = state.clips.filter((r) => (r.stage && r.stage !== "done" && r.stage !== "failed") || (r.stage === "failed" && within(r.created, 2))).sort((a, b) => (b.created?.getTime() || 0) - (a.created?.getTime() || 0));
+    if (!jobs.length) return `<div class="empty">Geen jobs bezig. Stuur <span class="num">start &lt;link&gt;</span> naar je Telegram-bot om er een te starten.</div>`;
+    return `<div class="jobs">${jobs.map((j) => { const failed = j.stage === "failed", idx = failed ? -1 : STAGES.indexOf(j.stage);
+      const steps = STAGES.map((st, i) => failed ? `<span class="step ${i === 0 ? "now" : ""}"></span>` : `<span class="step ${i < idx ? "done" : i === idx ? "now" : ""}" ${i === idx ? `style="--p:${Math.min(100, Math.max(8, j.progress || 50))}%"` : ""}></span>`).join("");
+      return `<div class="job ${failed ? "failed" : ""}"><div class="job-top"><span class="job-title">${esc(j.title)}</span><span class="pill ${failed ? "p-failed" : "p-processing"}">${esc(STAGE_NL[j.stage] || j.stage)}</span></div><div class="steps" aria-hidden="true">${steps}</div>
+        <div class="job-meta"><span>${esc(j.campaign)}</span>${j.created ? `<span>gestart ${esc(j.created.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }))}</span>` : ""}${j.progress && !failed ? `<span class="num">${Math.round(j.progress)}%</span>` : ""}</div>
+        ${failed && j.error ? `<div class="err">${esc(j.error)}</div>` : ""}</div>`; }).join("")}</div>`;
+  }
+  const seg = (name, opts, cur) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-ui="${name}" data-val="${esc(v)}" aria-pressed="${String(cur) === String(v)}">${esc(l)}</button>`).join("")}</div>`;
+  const pfSeg = (name, cur) => seg(name, [["all", "Alles"], ["tiktok", "TikTok"], ["instagram", "Instagram"], ["youtube", "YouTube"]], cur);
+  const byPf = (list, pf) => pf === "all" ? list : list.filter((x) => x.platform === pf);
+
+  // ---------------- pages ----------------
+  const R = {};
+  R.overzicht = function () {
+    const accs = accounts(); const m = moneyEntries().filter((x) => within(x.date, 30)); const earn = m.reduce((s, x) => s + x.amount, 0);
+    const fol = accs.reduce((s, a) => s + (a.followers || 0), 0), gained = accs.reduce((s, a) => s + (a.gained || 0), 0), v30 = accs.reduce((s, a) => s + (a.views30 || 0), 0);
+    const p30 = state.posts.filter((p) => within(p.published, 30) && p.views); const eng = p30.reduce((s, p) => [s[0] + p.likes + p.comments, s[1] + p.views], [0, 0]);
+    const wait = state.clips.filter((c) => c.status === "awaiting_approval").length;
+    const top = state.posts.filter((p) => within(p.published, 7) && p.views !== null).sort((a, b) => b.views - a.views).slice(0, 5);
+    return `<div class="actions">
+        <button class="btn primary" type="button" data-go="money">${icon("plus")}Uitbetaling toevoegen</button>
+        <button class="btn" type="button" data-go="ideeen">${icon("ideas")}Idee bewaren</button>
+        <button class="btn" type="button" data-copy="start ">${icon("copy")}Kopieer Telegram-commando</button>
+        <a class="btn" href="https://hibachi.app.n8n.cloud/" target="_blank" rel="noopener">${icon("ext")}Open n8n</a>
+      </div>
+      <section class="kpis">${kpi("Verdiend, 30 dagen", money(earn), m.length ? m.length + " posten · <button type='button' class='btn small' data-go='money' style='padding:1px 8px;margin-left:4px'>bekijk</button>" : "vul in bij Money made", true)}
+        ${kpi("Volgers", accs.length ? compact(fol) : "–", accs.length ? (gained ? `<span class="${gained >= 0 ? "up" : "down"}">${esc(signed(gained))}</span> nieuwe volgers` : accs.length + " accounts") : "koppel je accounts")}
+        ${kpi("Views, 30 dagen", accs.length ? compact(v30) : "–", "over alle accounts")}
+        ${kpi("Engagement", eng[1] ? pct(eng[0] / eng[1]) : "–", "likes en reacties per view")}
+        ${kpi("Wacht op jou", String(wait), wait ? "clips goedkeuren in Telegram" : "niets te doen")}</section>
+      <div class="grid">
+        <section class="card c8"><div class="card-head"><h2>Volgers</h2>${seg("range", [[14, "14 d"], [30, "30 d"]], state.ui.range)}</div><div class="chart-box"><canvas id="chFollowers" aria-label="Volgers per platform"></canvas></div></section>
+        <section class="card c4"><div class="card-head"><h2>Meldingen</h2><button class="btn small" type="button" data-go="meldingen">Alles</button></div><div class="list">${notifHtml(updateBell(), 5)}</div></section>
+        <section class="card c7"><div class="card-head"><h2>Views per dag</h2><span class="label">per publicatiedag</span></div><div class="chart-box short"><canvas id="chViewsDay" aria-label="Views per dag"></canvas></div></section>
+        <section class="card c5"><div class="card-head"><h2>Toppers deze week</h2><button class="btn small" type="button" data-go="views">Meer</button></div>${postRows(top)}</section>
+      </div>`;
+  };
+  R.overzicht.after = function () { followersChart("chFollowers", state.ui.range, true); viewsDayChart("chViewsDay", 14, "all"); };
+
+  function followersChart(id, range, byPlatform) {
+    const ds = days(range); const accs = accounts(); const sets = [];
+    if (byPlatform) {
+      Object.keys(PF).forEach((p) => { const list = accs.filter((a) => a.platform === p); if (!list.length) return;
+        sets.push({ label: PF[p].n, data: ds.map((d) => { let sum = 0, have = false; list.forEach((a) => { const s = a.snaps.filter((x) => x.date <= d.k && x.followers !== null).pop(); if (s) { sum += s.followers; have = true; } }); return have ? sum : null; }),
+          borderColor: pfColor(p), backgroundColor: pfColor(p) + "22", fill: true, tension: .35, pointRadius: 0, borderWidth: 2, spanGaps: true }); });
+    } else accs.forEach((a) => sets.push({ label: (PF[a.platform]?.s || "") + " " + handle(a.account), data: ds.map((d) => { const s = a.snaps.filter((x) => x.date <= d.k && x.followers !== null).pop(); return s ? s.followers : null; }),
+      borderColor: pfColor(a.platform), tension: .35, pointRadius: 0, borderWidth: 2, spanGaps: true }));
+    if (!sets.length) { const el = $(id); if (el) el.parentElement.innerHTML = `<div class="empty">Nog geen volgersgegevens. Die verschijnen zodra je accounts gekoppeld zijn.</div>`; return; }
+    chart(id, { type: "line", data: { labels: ds.map((d) => d.d.getDate() + "/" + (d.d.getMonth() + 1)), datasets: sets }, options: { interaction: { mode: "index", intersect: false }, scales: { y: axis(compact), x: xaxis() } } });
+  }
+  function viewsDayChart(id, count, pf) {
+    const ds = days(count); const sets = [];
+    Object.keys(PF).filter((p) => pf === "all" || p === pf).forEach((p) => { const list = state.posts.filter((x) => x.platform === p && x.published && x.views !== null); if (!list.length) return;
+      sets.push({ label: PF[p].n, data: ds.map((d) => list.filter((x) => dayKey(x.published) === d.k).reduce((s, x) => s + x.views, 0)), backgroundColor: pfColor(p), borderRadius: 4, maxBarThickness: 26 }); });
+    if (!sets.length) { const el = $(id); if (el) el.parentElement.innerHTML = `<div class="empty">Nog geen posts met views.</div>`; return; }
+    chart(id, { type: "bar", data: { labels: ds.map((d) => d.d.getDate() + "/" + (d.d.getMonth() + 1)), datasets: sets }, options: { scales: { x: Object.assign(xaxis(), { stacked: true }), y: Object.assign(axis(compact), { stacked: true }) } } });
+  }
+
+  R.clips = function () {
+    const clips = state.clips.filter((r) => r.status !== "processing" && !(r.stage === "failed" && r.score === null));
+    const scored = clips.filter((c) => c.score !== null); const avg = scored.length ? scored.reduce((s, c) => s + c.score, 0) / scored.length : null;
+    const counts = { all: clips.length }; clips.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
+    const keys = ["all", "awaiting_approval", "approved", "posted", "rejected", "failed"].filter((k) => k === "all" || counts[k]);
+    if (!keys.includes(state.ui.filter)) state.ui.filter = "all";
+    const q = state.ui.q.trim().toLowerCase();
+    const list = clips.filter((r) => (state.ui.filter === "all" || r.status === state.ui.filter) && (!q || (r.title + " " + r.campaign + " " + r.account).toLowerCase().includes(q))).sort((a, b) => ((b.posted || b.created)?.getTime() || 0) - ((a.posted || a.created)?.getTime() || 0));
+    const rows = list.length ? list.map((r) => { const url = safeUrl(r.clip_url); const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : `<span class="t">${esc(r.title)}</span>`;
+      const sc = r.score === null ? `<span class="score cold">–</span>` : `<span class="score ${r.score >= 85 ? "hot" : r.score >= 70 ? "warm" : "cold"}">${Math.round(r.score)}</span>`;
+      const tags = (r.language ? `<span class="tag">${esc(r.language.length <= 3 ? r.language.toUpperCase() : r.language)}</span>` : "") + (r.brainrot ? `<span class="tag br">brainrot</span>` : "");
+      const acc = r.platform || r.account ? `${esc(PF[r.platform]?.n || r.platform || "")}${r.account ? " " + esc(handle(r.account)) : ""}` : "–";
+      return `<tr><td><div class="ct">${title}<small>${tags || "&nbsp;"}</small></div></td><td>${sc}</td><td><span class="pill p-${esc(r.status)}">${esc(STATUS_NL[r.status] || r.status)}</span></td><td>${acc}</td><td>${esc(r.campaign)}</td><td class="r num">${r.views ? esc(compact(r.views)) : "–"}</td><td class="r num">${esc(fdate(r.posted || r.created))}</td></tr>`; }).join("")
+      : `<tr><td colspan="7" class="empty">Geen clips gevonden.</td></tr>`;
+    return `<section class="kpis">${kpi("Clips gemaakt", String(clips.length), within(clips[0]?.created, 1) ? "nieuwe vandaag" : "&nbsp;", true)}${kpi("Gem. viral score", avg === null ? "–" : String(Math.round(avg)), scored.filter((c) => c.score >= 70).length + " boven 70")}
+        ${kpi("Gepost", String(counts.posted || 0), compact(clips.reduce((s, c) => s + c.views, 0)) + " views")}${kpi("Wacht op jou", String(counts.awaiting_approval || 0), "goedkeuren in Telegram")}${kpi("Afgewezen", String(counts.rejected || 0), "&nbsp;")}</section>
+      <div class="grid"><section class="card c5"><div class="card-head"><h2>Jobs bezig</h2></div>${jobsHtml()}</section>
+        <section class="card c4"><div class="card-head"><h2>Viral scores</h2></div><div class="chart-box short"><canvas id="chScores" aria-label="Verdeling viral scores"></canvas></div></section>
+        <section class="card c3" style="grid-column: span 3"><div class="card-head"><h2>Status</h2></div><div class="chart-box short"><canvas id="chStatus" aria-label="Clips per status"></canvas></div></section>
+        <section class="card c12"><div class="card-head"><h2>Alle clips</h2><input type="search" id="q" placeholder="Zoek titel, campagne of account" aria-label="Zoek clips" style="max-width:280px" value="${esc(state.ui.q)}"></div>
+          <div class="filters">${keys.map((k) => `<button type="button" class="chip" data-ui="filter" data-val="${k}" aria-pressed="${state.ui.filter === k}">${esc(k === "all" ? "Alles" : STATUS_NL[k])}<span class="c num">${counts[k] || 0}</span></button>`).join("")}</div>
+          <div class="tablewrap"><table><thead><tr><th>Clip</th><th>Score</th><th>Status</th><th>Account</th><th>Campagne</th><th class="r">Views</th><th class="r">Datum</th></tr></thead><tbody>${rows}</tbody></table></div></section></div>`;
+  };
+  R.clips.after = function () {
+    const clips = state.clips.filter((c) => c.score !== null); const b = [["< 70", 0, 70], ["70–79", 70, 80], ["80–89", 80, 90], ["90+", 90, 101]];
+    chart("chScores", { type: "bar", data: { labels: b.map((x) => x[0]), datasets: [{ label: "Clips", data: b.map((x) => clips.filter((c) => c.score >= x[1] && c.score < x[2]).length), backgroundColor: [cssv("--muted"), cssv("--warn"), cssv("--accent"), cssv("--accent-2")], borderRadius: 6 }] }, options: { plugins: { legend: { display: false } }, scales: { y: Object.assign(axis(), { ticks: { precision: 0 } }), x: xaxis() } } });
+    const st = ["posted", "approved", "awaiting_approval", "rejected", "failed"]; const all = state.clips.filter((c) => st.includes(c.status));
+    chart("chStatus", { type: "doughnut", data: { labels: st.map((s) => STATUS_NL[s]), datasets: [{ data: st.map((s) => all.filter((c) => c.status === s).length), backgroundColor: [cssv("--good"), cssv("--accent"), cssv("--warn"), cssv("--muted"), cssv("--crit")], borderColor: cssv("--surface"), borderWidth: 2 }] }, options: { cutout: "65%", plugins: { legend: { position: "bottom" } } } });
+  };
+
+
+  const activeJobs = () => state.clips.filter((r) => r.stage && r.stage !== "done" && r.stage !== "failed");
+  R.jobs = function () {
+    const act = activeJobs();
+    const wk = state.clips.filter((c) => within(c.created, 7));
+    const done7 = wk.filter((c) => c.stage === "done" || (!c.stage && c.status !== "processing" && c.status !== "failed"));
+    const fail7 = wk.filter((c) => c.stage === "failed" || c.status === "failed");
+    const rate = done7.length + fail7.length ? Math.round(done7.length / (done7.length + fail7.length) * 100) : null;
+    const camps = {}; wk.forEach((c) => { camps[c.campaign] = (camps[c.campaign] || 0) + 1; });
+    const topCamp = Object.entries(camps).sort((a, b) => b[1] - a[1])[0];
+    const failed = state.clips.filter((c) => c.stage === "failed" || c.status === "failed").sort((a, b) => (b.created?.getTime() || 0) - (a.created?.getTime() || 0)).slice(0, 25);
+    const recent = state.clips.filter((c) => c.stage === "done" || (!c.stage && c.status !== "processing")).filter((c) => c.status !== "failed").sort((a, b) => (b.created?.getTime() || 0) - (a.created?.getTime() || 0)).slice(0, 8);
+    const frows = failed.length ? failed.map((c) => `<tr><td><span class="t">${esc(c.title)}</span></td><td>${esc(c.campaign)}</td><td><span class="err" style="display:inline-block">${esc(c.error || "Onbekende fout")}</span></td><td class="r num">${esc(fdate(c.created))}</td></tr>`).join("") : `<tr><td colspan="4" class="empty">Geen mislukte jobs. Mooi zo.</td></tr>`;
+    const rrows = recent.length ? `<div class="rows">${recent.map((c) => `<div class="row"><span class="jicon">${icon("jobs")}</span><div class="row-t"><b>${esc(c.title)}</b><small>${esc(c.campaign)} · ${esc(ago(c.created))}</small></div><div class="row-n" style="display:block"><span class="pill p-${esc(c.status)}">${esc(STATUS_NL[c.status] || c.status)}</span></div></div>`).join("")}</div>` : `<div class="empty">Nog geen afgewerkte jobs.</div>`;
+    return `<div class="actions">
+        <button class="btn primary" type="button" data-copy="start ">${icon("copy")}Kopieer startcommando</button>
+        <button class="btn" type="button" data-go="clips">${icon("clips")}Naar clips</button>
+        <a class="btn" href="https://hibachi.app.n8n.cloud/home/executions" target="_blank" rel="noopener">${icon("ext")}Uitvoeringen in n8n</a>
+      </div>
+      <section class="kpis">${kpi("Nu bezig", String(act.length), act.length ? "ververst elke minuut" : "niets in de wachtrij", true)}${kpi("Klaar, 7 dagen", String(done7.length), "clips gemaakt")}${kpi("Mislukt, 7 dagen", String(fail7.length), fail7.length ? "zie lijst hieronder" : "&nbsp;")}${kpi("Slaagt", rate === null ? "–" : rate + "%", "van de jobs deze week")}${kpi("Top campagne", topCamp ? esc(topCamp[0]) : "–", topCamp ? topCamp[1] + " clips deze week" : "&nbsp;")}</section>
+      <div class="grid"><section class="card c6"><div class="card-head"><h2>Nu bezig</h2></div>${jobsHtml()}</section>
+        <section class="card c6"><div class="card-head"><h2>Waar zitten de jobs</h2><span class="label">per stap</span></div><div class="chart-box short"><canvas id="chStages" aria-label="Jobs per stap"></canvas></div></section>
+        <section class="card c8"><div class="card-head"><h2>Jobs per dag</h2><span class="label">14 dagen</span></div><div class="chart-box"><canvas id="chJobsDay" aria-label="Jobs per dag"></canvas></div></section>
+        <section class="card c4"><div class="card-head"><h2>Per campagne</h2></div><div class="chart-box short"><canvas id="chCamp" aria-label="Jobs per campagne"></canvas></div></section>
+        <section class="card c5"><div class="card-head"><h2>Laatst afgewerkt</h2></div>${rrows}</section>
+        <section class="card c7"><div class="card-head"><h2>Mislukte jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Job</th><th>Campagne</th><th>Fout</th><th class="r">Datum</th></tr></thead><tbody>${frows}</tbody></table></div></section></div>`;
+  };
+  R.jobs.after = function () {
+    const act = activeJobs();
+    chart("chStages", { type: "bar", data: { labels: STAGES.map((s) => STAGE_NL[s]), datasets: [{ label: "Jobs", data: STAGES.map((s) => act.filter((j) => j.stage === s).length), backgroundColor: cssv("--accent"), borderRadius: 6 }] }, options: { plugins: { legend: { display: false } }, scales: { y: Object.assign(axis(), { ticks: { precision: 0 } }), x: xaxis() } } });
+    const days = []; for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * DAY); days.push(d.toISOString().slice(0, 10)); }
+    const key = (c) => c.created ? c.created.toISOString().slice(0, 10) : "";
+    const isFail = (c) => c.stage === "failed" || c.status === "failed";
+    chart("chJobsDay", { type: "bar", data: { labels: days.map((d) => fdate(new Date(d))), datasets: [
+      { label: "Klaar", data: days.map((d) => state.clips.filter((c) => key(c) === d && !isFail(c)).length), backgroundColor: cssv("--accent"), borderRadius: 4, stack: "a" },
+      { label: "Mislukt", data: days.map((d) => state.clips.filter((c) => key(c) === d && isFail(c)).length), backgroundColor: cssv("--crit"), borderRadius: 4, stack: "a" }] },
+      options: { plugins: { legend: { position: "bottom" } }, scales: { y: Object.assign(axis(), { stacked: true, ticks: { precision: 0 } }), x: Object.assign(xaxis(), { stacked: true }) } } });
+    const camps = {}; state.clips.forEach((c) => { camps[c.campaign] = (camps[c.campaign] || 0) + 1; }); const ce = Object.entries(camps).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (ce.length) chart("chCamp", { type: "doughnut", data: { labels: ce.map((x) => x[0]), datasets: [{ data: ce.map((x) => x[1]), backgroundColor: [cssv("--accent"), cssv("--accent-2"), cssv("--good"), cssv("--warn"), cssv("--tt"), cssv("--muted")], borderColor: cssv("--surface"), borderWidth: 2 }] }, options: { cutout: "62%", plugins: { legend: { position: "bottom" } } } });
+  };
+  R.stats = function () {
+    const accs = accounts();
+    const rows = accs.map((a) => `<tr><td><div style="display:flex;gap:8px;align-items:center">${pfBadge(a.platform)}<span>${esc(handle(a.account))}</span></div></td><td class="r num">${a.followers === null ? "–" : esc(compact(a.followers))}</td><td class="r num">${a.gained === null ? "–" : esc(signed(a.gained))}</td><td class="r num">${a.views30 === null ? "–" : esc(compact(a.views30))}</td><td class="r num">${a.posts === null ? "–" : esc(compact(a.posts))}</td><td class="r num">${a.likes === null ? "–" : esc(compact(a.likes))}</td><td class="r">${esc(ago(a.updated))}</td></tr>`).join("");
+    return `${accountCards(accs)}
+      <div class="grid"><section class="card c12"><div class="card-head"><h2>Volgers per account</h2>${seg("range", [[14, "14 d"], [30, "30 d"]], state.ui.range)}</div><div class="chart-box tall"><canvas id="chAccFollowers" aria-label="Volgers per account"></canvas></div></section>
+        <section class="card c6"><div class="card-head"><h2>Nieuwe volgers per dag</h2></div><div class="chart-box short"><canvas id="chGain" aria-label="Nieuwe volgers per dag"></canvas></div></section>
+        <section class="card c6"><div class="card-head"><h2>Views 30 dagen per account</h2></div><div class="chart-box short"><canvas id="chAccViews" aria-label="Views per account"></canvas></div></section>
+        <section class="card c12"><h2>Alle accounts</h2><div class="tablewrap"><table><thead><tr><th>Account</th><th class="r">Volgers</th><th class="r">Nieuw</th><th class="r">Views 30d</th><th class="r">Posts</th><th class="r">Likes</th><th class="r">Bijgewerkt</th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="empty">Nog geen accounts.</td></tr>`}</tbody></table></div></section></div>`;
+  };
+  R.stats.after = function () {
+    followersChart("chAccFollowers", state.ui.range, false);
+    const accs = accounts(); const ds = days(14);
+    if (accs.length) {
+      chart("chGain", { type: "bar", data: { labels: ds.map((d) => d.d.getDate() + "/" + (d.d.getMonth() + 1)), datasets: accs.map((a) => ({ label: (PF[a.platform]?.s || "") + " " + handle(a.account), backgroundColor: pfColor(a.platform), borderRadius: 3, maxBarThickness: 18,
+        data: ds.map((d) => { const i = a.snaps.findIndex((s) => s.date === d.k); if (i < 1 || a.snaps[i].followers === null || a.snaps[i - 1].followers === null) return 0; return a.snaps[i].followers - a.snaps[i - 1].followers; }) })) }, options: { scales: { x: Object.assign(xaxis(), { stacked: true }), y: Object.assign(axis(compact), { stacked: true }) } } });
+      chart("chAccViews", { type: "bar", data: { labels: accs.map((a) => (PF[a.platform]?.s || "") + " " + handle(a.account)), datasets: [{ label: "Views 30d", data: accs.map((a) => a.views30 || 0), backgroundColor: accs.map((a) => pfColor(a.platform)), borderRadius: 6 }] }, options: { indexAxis: "y", plugins: { legend: { display: false } }, scales: { x: axis(compact), y: { grid: { display: false } } } } });
+    } else { ["chGain", "chAccViews"].forEach((id) => { const el = $(id); if (el) el.parentElement.innerHTML = `<div class="empty">Nog geen accounts gekoppeld.</div>`; }); }
+  };
+
+  R.views = function () {
+    const pf = state.ui.pf; const posts = byPf(state.posts, pf).filter((p) => p.views !== null);
+    const p30 = posts.filter((p) => within(p.published, 30)); const tot = p30.reduce((s, p) => s + p.views, 0); const avg = p30.length ? tot / p30.length : 0;
+    const best = posts.slice().sort((a, b) => b.views - a.views)[0]; const p7 = posts.filter((p) => within(p.published, 7)).reduce((s, p) => s + p.views, 0);
+    const prev7 = posts.filter((p) => within(p.published, 14) && !within(p.published, 7)).reduce((s, p) => s + p.views, 0);
+    const trend = prev7 ? (p7 - prev7) / prev7 : null;
+    return `<div class="page-head"><div></div>${pfSeg("pf", pf)}</div>
+      <section class="kpis">${kpi("Views, 30 dagen", compact(tot), p30.length + " posts", true)}${kpi("Deze week", compact(p7), trend === null ? "&nbsp;" : `<span class="${trend >= 0 ? "up" : "down"}">${trend >= 0 ? "+" : ""}${esc(pct(trend))}</span> t.o.v. vorige week`)}
+        ${kpi("Gemiddeld per post", compact(avg), "laatste 30 dagen")}${kpi("Beste post", best ? compact(best.views) : "–", best ? esc(best.title) : "&nbsp;")}</section>
+      <div class="grid"><section class="card c8"><div class="card-head"><h2>Views per dag</h2><span class="label">30 dagen</span></div><div class="chart-box"><canvas id="chViews30" aria-label="Views per dag"></canvas></div></section>
+        <section class="card c4"><div class="card-head"><h2>Per platform</h2></div><div class="chart-box"><canvas id="chViewsPf" aria-label="Views per platform"></canvas></div></section>
+        <section class="card c6"><div class="card-head"><h2>Meest bekeken</h2></div>${postRows(posts.slice().sort((a, b) => b.views - a.views).slice(0, 10))}</section>
+        <section class="card c6"><div class="card-head"><h2>Nieuwste posts</h2></div>${postRows(posts.slice().sort((a, b) => (b.published?.getTime() || 0) - (a.published?.getTime() || 0)).slice(0, 10))}</section></div>`;
+  };
+  R.views.after = function () {
+    viewsDayChart("chViews30", 30, state.ui.pf);
+    const sums = Object.keys(PF).map((p) => state.posts.filter((x) => x.platform === p && within(x.published, 30)).reduce((s, x) => s + (x.views || 0), 0));
+    if (sums.some(Boolean)) chart("chViewsPf", { type: "doughnut", data: { labels: Object.values(PF).map((x) => x.n), datasets: [{ data: sums, backgroundColor: Object.keys(PF).map(pfColor), borderColor: cssv("--surface"), borderWidth: 2 }] }, options: { cutout: "62%", plugins: { legend: { position: "bottom" } } } });
+    else { const el = $("chViewsPf"); if (el) el.parentElement.innerHTML = `<div class="empty">Nog geen views.</div>`; }
+  };
+
+  R.engagement = function () {
+    const pf = state.ui.pf; const posts = byPf(state.posts, pf).filter((p) => p.views);
+    const p30 = posts.filter((p) => within(p.published, 30)); const likes = p30.reduce((s, p) => s + p.likes, 0), com = p30.reduce((s, p) => s + p.comments, 0), views = p30.reduce((s, p) => s + p.views, 0);
+    const top = posts.filter((p) => p.views >= 500).sort((a, b) => engRate(b) - engRate(a)).slice(0, 10);
+    return `<div class="page-head"><div></div>${pfSeg("pf", pf)}</div>
+      <section class="kpis">${kpi("Engagement rate", views ? pct((likes + com) / views) : "–", "likes + reacties per view, 30 dagen", true)}${kpi("Likes", compact(likes), "30 dagen")}${kpi("Reacties", compact(com), "30 dagen")}${kpi("Likes per post", p30.length ? compact(likes / p30.length) : "–", "gemiddeld")}</section>
+      <div class="grid"><section class="card c8"><div class="card-head"><h2>Engagement per dag</h2><span class="label">30 dagen</span></div><div class="chart-box"><canvas id="chEngDay" aria-label="Engagement per dag"></canvas></div></section>
+        <section class="card c4"><div class="card-head"><h2>Per platform</h2></div><div class="chart-box"><canvas id="chEngPf" aria-label="Engagement per platform"></canvas></div></section>
+        <section class="card c12"><div class="card-head"><h2>Beste interactie</h2><span class="label">posts met minstens 500 views</span></div>${postRows(top, "eng")}</section></div>`;
+  };
+  R.engagement.after = function () {
+    const ds = days(30); const posts = byPf(state.posts, state.ui.pf).filter((p) => p.views && p.published);
+    if (!posts.length) { ["chEngDay", "chEngPf"].forEach((id) => { const el = $(id); if (el) el.parentElement.innerHTML = `<div class="empty">Nog geen posts met views.</div>`; }); return; }
+    const per = ds.map((d) => { const l = posts.filter((p) => dayKey(p.published) === d.k); const v = l.reduce((s, p) => s + p.views, 0); return { likes: l.reduce((s, p) => s + p.likes, 0), com: l.reduce((s, p) => s + p.comments, 0), rate: v ? l.reduce((s, p) => s + p.likes + p.comments, 0) / v * 100 : null }; });
+    chart("chEngDay", { data: { labels: ds.map((d) => d.d.getDate() + "/" + (d.d.getMonth() + 1)), datasets: [
+      { type: "bar", label: "Likes", data: per.map((x) => x.likes), backgroundColor: cssv("--accent"), borderRadius: 3, yAxisID: "y", stack: "a" },
+      { type: "bar", label: "Reacties", data: per.map((x) => x.com), backgroundColor: cssv("--accent-2"), borderRadius: 3, yAxisID: "y", stack: "a" },
+      { type: "line", label: "Engagement %", data: per.map((x) => x.rate), borderColor: cssv("--good"), backgroundColor: cssv("--good"), tension: .35, pointRadius: 2, spanGaps: true, yAxisID: "y1" }] },
+      options: { interaction: { mode: "index", intersect: false }, scales: { x: Object.assign(xaxis(), { stacked: true }), y: Object.assign(axis(compact), { stacked: true }), y1: { position: "right", grid: { display: false }, ticks: { callback: (v) => v + "%" } } } } });
+    const rates = Object.keys(PF).map((p) => { const l = state.posts.filter((x) => x.platform === p && x.views && within(x.published, 30)); const v = l.reduce((s, x) => s + x.views, 0); return v ? l.reduce((s, x) => s + x.likes + x.comments, 0) / v * 100 : 0; });
+    chart("chEngPf", { type: "bar", data: { labels: Object.values(PF).map((x) => x.n), datasets: [{ label: "Engagement %", data: rates, backgroundColor: Object.keys(PF).map(pfColor), borderRadius: 8 }] }, options: { plugins: { legend: { display: false } }, scales: { y: axis((v) => v + "%"), x: xaxis() } } });
+  };
+
+  R.crowd = function () {
+    const accs = accounts(); const aud = byPf(state.audience, state.ui.crowdPf);
+    const fol = accs.reduce((s, a) => s + (a.followers || 0), 0);
+    const top = (dim) => { const m = {}; aud.filter((a) => a.dim === dim).forEach((a) => { m[a.label] = (m[a.label] || 0) + a.value; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+    const countries = top("country"); const totalC = countries.reduce((s, x) => s + x[1], 0); const g = top("gender"); const gt = g.reduce((s, x) => s + x[1], 0);
+    const male = g.find((x) => x[0] === "M" || x[0] === "male"); const ages = top("age").sort((a, b) => a[0] < b[0] ? -1 : 1); const topAge = ages.slice().sort((a, b) => b[1] - a[1])[0];
+    return `<div class="page-head"><p>Doelgroepcijfers komen van Instagram (volgers) en YouTube (kijkers). TikTok geeft deze gegevens niet via de gratis API.</p>${seg("crowdPf", [["all", "Alles"], ["instagram", "Instagram"], ["youtube", "YouTube"]], state.ui.crowdPf)}</div>
+      <section class="kpis">${kpi("Totaal volgers", accs.length ? compact(fol) : "–", accs.length + " accounts", true)}${kpi("Grootste land", countries[0] ? countries[0][0] : "–", countries[0] && totalC ? pct(countries[0][1] / totalC) + " van je publiek" : "&nbsp;")}
+        ${kpi("Grootste leeftijd", topAge ? topAge[0] : "–", topAge ? "jaar" : "&nbsp;")}${kpi("Man / vrouw", male && gt ? pct(male[1] / gt) + " man" : "–", "&nbsp;")}</section>
+      <div class="grid"><section class="card c4"><div class="card-head"><h2>Volgers per platform</h2></div><div class="chart-box"><canvas id="chCrowdPf" aria-label="Volgers per platform"></canvas></div></section>
+        <section class="card c8"><div class="card-head"><h2>Landen</h2><span class="label">top 10</span></div><div class="chart-box"><canvas id="chCountry" aria-label="Publiek per land"></canvas></div></section>
+        <section class="card c8"><div class="card-head"><h2>Leeftijd</h2></div><div class="chart-box short"><canvas id="chAge" aria-label="Publiek per leeftijd"></canvas></div></section>
+        <section class="card c4"><div class="card-head"><h2>Geslacht</h2></div><div class="chart-box short"><canvas id="chGender" aria-label="Publiek per geslacht"></canvas></div></section></div>`;
+  };
+  R.crowd.after = function () {
+    const accs = accounts(); const aud = byPf(state.audience, state.ui.crowdPf);
+    const sum = Object.keys(PF).map((p) => accs.filter((a) => a.platform === p).reduce((s, a) => s + (a.followers || 0), 0));
+    if (sum.some(Boolean)) chart("chCrowdPf", { type: "doughnut", data: { labels: Object.values(PF).map((x) => x.n), datasets: [{ data: sum, backgroundColor: Object.keys(PF).map(pfColor), borderColor: cssv("--surface"), borderWidth: 2 }] }, options: { cutout: "62%", plugins: { legend: { position: "bottom" } } } });
+    else { const el = $("chCrowdPf"); if (el) el.parentElement.innerHTML = `<div class="empty">Nog geen accounts.</div>`; }
+    const share = (dim) => { const m = {}; aud.filter((a) => a.dim === dim).forEach((a) => { m[a.label] = (m[a.label] || 0) + a.value; }); const t = Object.values(m).reduce((s, v) => s + v, 0); return Object.entries(m).map(([k, v]) => [k, t ? v / t * 100 : 0]); };
+    const none = (id) => { const el = $(id); if (el) el.parentElement.innerHTML = `<div class="empty">Nog geen doelgroepgegevens. Instagram geeft die vanaf 100 volgers, YouTube zodra je kanaal gekoppeld is.</div>`; };
+    const c = share("country").sort((a, b) => b[1] - a[1]).slice(0, 10);
+    if (c.length) chart("chCountry", { type: "bar", data: { labels: c.map((x) => x[0]), datasets: [{ label: "% van publiek", data: c.map((x) => +x[1].toFixed(1)), backgroundColor: cssv("--accent"), borderRadius: 6 }] }, options: { indexAxis: "y", plugins: { legend: { display: false } }, scales: { x: axis((v) => v + "%"), y: { grid: { display: false } } } } }); else none("chCountry");
+    const a = share("age").sort((x, y) => x[0] < y[0] ? -1 : 1);
+    if (a.length) chart("chAge", { type: "bar", data: { labels: a.map((x) => x[0]), datasets: [{ label: "% van publiek", data: a.map((x) => +x[1].toFixed(1)), backgroundColor: cssv("--accent-2"), borderRadius: 6 }] }, options: { plugins: { legend: { display: false } }, scales: { y: axis((v) => v + "%"), x: xaxis() } } }); else none("chAge");
+    const gl = { M: "Man", male: "Man", F: "Vrouw", female: "Vrouw", U: "Onbekend", user_specified: "Anders" };
+    const g = share("gender"); if (g.length) chart("chGender", { type: "doughnut", data: { labels: g.map((x) => gl[x[0]] || x[0]), datasets: [{ data: g.map((x) => +x[1].toFixed(1)), backgroundColor: [cssv("--accent"), cssv("--accent-2"), cssv("--muted"), cssv("--warn")], borderColor: cssv("--surface"), borderWidth: 2 }] }, options: { cutout: "62%", plugins: { legend: { position: "bottom" } } } }); else none("chGender");
+  };
+
+  function dbGate() {
+    if (state.dbState === "ready") return "";
+    if (state.dbState === "loading") return `<div class="notice"><p>Bezig met laden van je opgeslagen gegevens…</p></div>`;
+    return `<div class="notice" data-kind="crit"><p>Opslaan werkt hier niet${state.dbState === "denied" ? ": je hebt geen schrijfrechten op deze pagina" : ". Open Dalfon Clipper ingelogd in claude.ai"}. Je kunt wel alles bekijken.</p></div>`;
+  }
+  R.ideeen = function () {
+    const f = state.ui.ideaFilter || "all"; const list = state.ideas.filter((i) => f === "all" || (i.status || "idea") === f).sort((a, b) => (b.created || 0) - (a.created || 0));
+    const sug = state.suggestions.map((s, i) => `<article class="idea suggest"><span class="label">Voorstel van Claude</span><h3>${esc(s.title)}</h3><p>${esc(s.hook || "")}</p>${s.why ? `<p><b>Waarom:</b> ${esc(s.why)}</p>` : ""}<div class="actions"><button type="button" class="btn small primary" data-keep="${i}">${icon("plus")}Bewaren</button><button type="button" class="btn small" data-drop="${i}">Weg</button></div></article>`).join("");
+    const cards = list.map((i) => `<article class="idea"><div class="card-head"><span class="pill p-${esc(i.status || "idea")}">${esc(IDEA_NL[i.status || "idea"])}</span>${PF[i.platform] ? pfBadge(i.platform) : ""}</div><h3>${esc(i.title)}</h3>${i.note ? `<p>${esc(i.note)}</p>` : ""}${safeUrl(i.link) ? `<a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener" class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(i.link)}</a>` : ""}
+      <div class="actions">${["idea", "busy", "done"].filter((s) => s !== (i.status || "idea")).map((s) => `<button type="button" class="btn small" data-idea-status="${esc(i.id)}" data-val="${s}">${esc(IDEA_NL[s])}</button>`).join("")}<button type="button" class="btn small" data-idea-del="${esc(i.id)}" aria-label="Verwijder idee">${icon("trash")}</button></div></article>`).join("");
+    return `${dbGate()}<section class="card"><h2>Nieuw idee</h2><form class="form" id="ideaForm">
+        <label class="wide">Idee<input type="text" id="ideaTitle" required maxlength="160" placeholder="Bijv. reactie van een coach op de grootste fail van deze week"></label>
+        <label>Platform<select id="ideaPf"><option value="">Alle</option><option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="youtube">YouTube</option></select></label>
+        <label>Bron of link<input type="url" id="ideaLink" placeholder="https://…"></label>
+        <label class="wide">Notitie<textarea id="ideaNote" maxlength="1000" placeholder="Hook, tijdstip in de video, welke campagne…"></textarea></label>
+        <div class="actions wide"><button class="btn primary" type="submit">${icon("plus")}Idee opslaan</button><button class="btn pink" type="button" id="genIdeas" ${sample ? "" : "disabled"}>${icon("spark")}Laat Claude 5 ideeën bedenken</button></div></form>
+        ${sample ? `<span class="muted" style="font-size:12px">Claude kijkt naar je best scorende posts en clips en stelt nieuwe clips voor.</span>` : `<span class="muted" style="font-size:12px">Ideeën laten bedenken werkt alleen als je deze pagina in claude.ai opent.</span>`}</section>
+      ${sug ? `<div class="ideas">${sug}</div>` : ""}
+      <div class="card-head"><h2>Je ideeën</h2>${seg("ideaFilter", [["all", "Alles"], ["idea", "Idee"], ["busy", "Bezig"], ["done", "Gepost"]], f)}</div>
+      ${cards ? `<div class="ideas">${cards}</div>` : `<div class="card"><span class="muted">${state.ideas.length ? "Geen ideeën met deze status." : "Nog geen ideeën. Schrijf er hierboven een op, of laat Claude er een paar bedenken."}</span></div>`}`;
+  };
+
+  R.money = function () {
+    const all = moneyEntries(); const f = state.ui.money; const list = all.filter((m) => f === "all" || m.source === f);
+    const now = new Date(); const thisM = all.filter((m) => m.date && m.date.getMonth() === now.getMonth() && m.date.getFullYear() === now.getFullYear()).reduce((s, m) => s + m.amount, 0);
+    const d30 = all.filter((m) => within(m.date, 30)).reduce((s, m) => s + m.amount, 0); const tot = all.filter((m) => m.origin !== "auto").reduce((s, m) => s + m.amount, 0);
+    const ytAuto = all.filter((m) => m.origin === "auto").reduce((s, m) => s + m.amount, 0);
+    const accs = accounts(); const accOpts = accs.map((a) => `<option value="${esc(a.platform + "|" + a.account)}">${esc((PF[a.platform]?.n || a.platform) + " " + handle(a.account))}</option>`).join("");
+    const sources = Array.from(new Set(all.map((m) => m.source)));
+    const rows = list.length ? list.map((m) => `<tr><td class="num">${esc(fdate(m.date))}</td><td>${esc(m.source)}</td><td>${m.platform ? pfBadge(m.platform) : ""} ${m.account ? esc(handle(m.account)) : ""}</td><td class="muted">${esc(m.note)}</td><td class="r num">${esc(money(m.amount))}</td><td class="r">${m.origin === "manual" ? `<button type="button" class="btn small" data-money-del="${esc(m.id)}" aria-label="Verwijder">${icon("trash")}</button>` : `<span class="tag">${m.origin === "auto" ? "automatisch" : "n8n"}</span>`}</td></tr>`).join("")
+      : `<tr><td colspan="6" class="empty">Nog geen verdiensten. Voeg hierboven je eerste uitbetaling toe.</td></tr>`;
+    return `${dbGate()}<section class="kpis">${kpi("Deze maand", money(thisM), now.toLocaleDateString("nl-NL", { month: "long" }), true)}${kpi("Laatste 30 dagen", money(d30), "&nbsp;")}${kpi("Totaal verdiend", money(tot), "alles wat je invulde")}${kpi("YouTube (automatisch)", ytAuto ? money(ytAuto) : "–", "geschat, 30 dagen")}</section>
+      <section class="card"><h2>Uitbetaling toevoegen</h2><form class="form" id="moneyForm">
+        <label>Bedrag ($)<input type="number" id="mAmount" min="0" step="0.01" required placeholder="0,00"></label>
+        <label>Datum<input type="date" id="mDate" required value="${dayKey(new Date())}"></label>
+        <label>Bron<select id="mSource">${SOURCES.map((s) => `<option>${esc(s)}</option>`).join("")}</select></label>
+        <label>Account<select id="mAcc"><option value="">Geen / meerdere</option>${accOpts}</select></label>
+        <label class="wide">Notitie<input type="text" id="mNote" maxlength="200" placeholder="Bijv. campagne Mr Beast clips, 120K views"></label>
+        <div class="actions wide"><button class="btn primary" type="submit">${icon("plus")}Toevoegen</button></div></form></section>
+      <div class="grid"><section class="card c8"><div class="card-head"><h2>Per maand</h2></div><div class="chart-box"><canvas id="chMonth" aria-label="Verdiensten per maand"></canvas></div></section>
+        <section class="card c4"><div class="card-head"><h2>Per bron</h2></div><div class="chart-box"><canvas id="chSource" aria-label="Verdiensten per bron"></canvas></div></section>
+        <section class="card c12"><div class="card-head"><h2>Alle verdiensten</h2>${seg("money", [["all", "Alles"]].concat(sources.map((s) => [s, s])), f)}</div>
+          <div class="tablewrap"><table><thead><tr><th>Datum</th><th>Bron</th><th>Account</th><th>Notitie</th><th class="r">Bedrag</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section></div>`;
+  };
+  R.money.after = function () {
+    const all = moneyEntries().filter((m) => m.date); const months = []; const now = new Date();
+    for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), l: d.toLocaleDateString("nl-NL", { month: "short" }) }); }
+    const srcs = Array.from(new Set(all.map((m) => m.source))); const pal = [cssv("--accent"), cssv("--accent-2"), cssv("--good"), cssv("--warn"), cssv("--tt"), cssv("--yt"), cssv("--muted")];
+    if (!all.length) { ["chMonth", "chSource"].forEach((id) => { const el = $(id); if (el) el.parentElement.innerHTML = `<div class="empty">Nog niets om te tonen.</div>`; }); return; }
+    chart("chMonth", { type: "bar", data: { labels: months.map((m) => m.l), datasets: srcs.map((s, i) => ({ label: s, backgroundColor: pal[i % pal.length], borderRadius: 4, maxBarThickness: 40,
+      data: months.map((mo) => all.filter((x) => x.source === s && x.date.getMonth() === mo.m && x.date.getFullYear() === mo.y).reduce((t, x) => t + x.amount, 0)) })) }, options: { scales: { x: Object.assign(xaxis(), { stacked: true }), y: Object.assign(axis((v) => "$" + compact(v)), { stacked: true }) } } });
+    chart("chSource", { type: "doughnut", data: { labels: srcs, datasets: [{ data: srcs.map((s) => all.filter((x) => x.source === s).reduce((t, x) => t + x.amount, 0)), backgroundColor: srcs.map((s, i) => pal[i % pal.length]), borderColor: cssv("--surface"), borderWidth: 2 }] }, options: { cutout: "62%", plugins: { legend: { position: "bottom" } } } });
+  };
+
+  R.meldingen = function () { return `<section class="card notif-list-page"><div class="card-head"><h2>Alle meldingen</h2><button type="button" class="btn small" id="markAll2">Alles gelezen</button></div>${notifHtml(notifications())}</section>`; };
+
+  // ---------------- router / render ----------------
+  function renderNav() {
+    const wait = state.clips.filter((c) => c.status === "awaiting_approval").length;
+    $("navItems").innerHTML = PAGES.filter((p) => !p.hidden).map((p) => `<button type="button" class="nav-item" data-go="${p.id}" ${state.page === p.id ? 'aria-current="page"' : ""}>${icon(p.icon)}<span class="t">${esc(p.t)}</span>${p.id === "clips" && wait ? `<span class="badge" style="position:static">${wait}</span>` : ""}${p.id === "jobs" && activeJobs().length ? `<span class="badge" style="position:static">${activeJobs().length}</span>` : ""}${p.manual ? `<span class="manual">zelf invullen</span>` : ""}</button>`).join("");
+  }
+  function render() {
+    const p = PAGES.find((x) => x.id === state.page) || PAGES[0];
+    $("pageTitle").textContent = p.t; $("pageSub").textContent = p.sub;
+    destroyCharts();
+    $("view").innerHTML = `<div class="page">${R[p.id]()}</div>`;
+    if (R[p.id].after) try { R[p.id].after(); } catch (e) { console.error(e); }
+    renderNav(); updateBell(); if (!$("notifPanel").hidden) renderNotifPanel();
+  }
+  let renderTimer = null; function scheduleRender() { clearTimeout(renderTimer); renderTimer = setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest("form")) return; render(); }, 60); }
+  function go(id) { if (!PAGES.some((p) => p.id === id)) id = "overzicht"; state.page = id; if (location.hash.slice(1) !== id) { try { history.replaceState(null, "", "#" + id); } catch (e) { location.hash = id; } } closeDrawer(); closeNotif(); render(); window.scrollTo(0, 0); }
+  function openDrawer() { $("drawer").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false"); $("overlay").hidden = false; $("menuBtn").setAttribute("aria-expanded", "true"); closeNotif(); }
+  function closeDrawer() { $("drawer").classList.remove("open"); $("drawer").setAttribute("aria-hidden", "true"); $("overlay").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); }
+  function openNotif() { renderNotifPanel(); $("notifPanel").hidden = false; $("bell").setAttribute("aria-expanded", "true"); }
+  function closeNotif() { if ($("notifPanel").hidden) return; $("notifPanel").hidden = true; $("bell").setAttribute("aria-expanded", "false"); markSeen(notifications().map((x) => x.id)); }
+
+  // ---------------- events ----------------
+  $("menuBtn").addEventListener("click", openDrawer); $("menuClose").addEventListener("click", closeDrawer); $("overlay").addEventListener("click", closeDrawer);
+  $("bell").addEventListener("click", (e) => { e.stopPropagation(); $("notifPanel").hidden ? openNotif() : closeNotif(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawer(); closeNotif(); } });
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("button, a"); if (!$("notifPanel").hidden && !e.target.closest("#notifPanel") && !e.target.closest("#bell")) closeNotif();
+    if (!t) return;
+    if (t.dataset.go) { go(t.dataset.go); return; }
+    if (t.id === "markAll" || t.id === "markAll2") { markSeen(notifications().map((x) => x.id)); renderNotifPanel(); if (state.page === "meldingen") render(); return; }
+    if (t.dataset.ui) { const k = t.dataset.ui; let v = t.dataset.val; if (k === "range") v = Number(v); state.ui[k] = v; render(); return; }
+    if (t.dataset.copy !== undefined) { const txt = "start https://"; const done = () => toast("Gekopieerd: plak in Telegram en zet je link erachter");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => toast("Typ in Telegram: start <link>")); else toast("Typ in Telegram: start <link>"); return; }
+    if (t.dataset.moneyDel) { delDoc("money", t.dataset.moneyDel, "Uitbetaling verwijderd"); return; }
+    if (t.dataset.ideaDel) { delDoc("ideas", t.dataset.ideaDel, "Idee verwijderd"); return; }
+    if (t.dataset.ideaStatus) { if (!db) return; db.collection("ideas").doc(t.dataset.ideaStatus).update({ status: t.dataset.val }).then(() => toast("Status bijgewerkt")).catch(dbErr); return; }
+    if (t.dataset.keep !== undefined) { const s = state.suggestions[Number(t.dataset.keep)]; if (!s || !db) return; db.collection("ideas").add({ title: String(s.title).slice(0, 160), note: [s.hook, s.why].filter(Boolean).join(" · ").slice(0, 1000), platform: PF[s.platform] ? s.platform : "", link: "", status: "idea", created: Date.now(), by: "claude" })
+      .then(() => { state.suggestions.splice(Number(t.dataset.keep), 1); toast("Idee bewaard"); render(); }).catch(dbErr); return; }
+    if (t.dataset.drop !== undefined) { state.suggestions.splice(Number(t.dataset.drop), 1); render(); return; }
+    if (t.id === "genIdeas") { genIdeas(t); return; }
+  });
+  document.addEventListener("input", (e) => { if (e.target.id === "q") { state.ui.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("q"); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (er) {} } } });
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!db) { toast("Opslaan werkt alleen ingelogd in claude.ai"); return; }
+    if (e.target.id === "moneyForm") {
+      const amount = parseFloat($("mAmount").value); if (!(amount > 0)) { toast("Vul een bedrag in"); return; }
+      const [platform, account] = ($("mAcc").value || "|").split("|");
+      const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+      db.collection("money").add({ amount: Math.round(amount * 100) / 100, date: $("mDate").value, source: $("mSource").value, platform: platform || "", account: account || "", note: $("mNote").value.trim().slice(0, 200), created: Date.now() })
+        .then(() => { toast("Toegevoegd"); e.target.reset(); $("mDate").value = dayKey(new Date()); }).catch(dbErr).finally(() => { btn.disabled = false; });
+    }
+    if (e.target.id === "ideaForm") {
+      const title = $("ideaTitle").value.trim(); if (!title) return; const link = $("ideaLink").value.trim();
+      db.collection("ideas").add({ title: title.slice(0, 160), note: $("ideaNote").value.trim().slice(0, 1000), platform: $("ideaPf").value, link: safeUrl(link) ? link : "", status: "idea", created: Date.now() })
+        .then(() => { toast("Idee opgeslagen"); e.target.reset(); }).catch(dbErr);
+    }
+  });
+  window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== state.page) go(h); });
+  const mq = matchMedia("(prefers-color-scheme: dark)"); (mq.addEventListener ? mq.addEventListener("change", render) : mq.addListener(render));
+  new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  function dbErr(err) { const c = err && err.code; toast(c === "permission_denied" || c === "not_granted" ? "Je hebt geen rechten om hier op te slaan" : "Opslaan mislukt, probeer het opnieuw"); }
+  function delDoc(col, id, msg) { if (!db) return; db.collection(col).doc(id).delete().then(() => toast(msg)).catch(dbErr); }
+
+  async function genIdeas(btn) {
+    if (!sample) return; btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = icon("spark") + "Bezig met bedenken…";
+    const topPosts = state.posts.filter((p) => p.views).sort((a, b) => b.views - a.views).slice(0, 10).map((p) => ({ titel: p.title, platform: p.platform, views: p.views, engagement: engRate(p) ? +(engRate(p) * 100).toFixed(1) : null }));
+    const topClips = state.clips.filter((c) => c.score !== null).sort((a, b) => b.score - a.score).slice(0, 8).map((c) => ({ titel: c.title, score: c.score, campagne: c.campaign }));
+    const saved = state.ideas.slice(0, 15).map((i) => i.title);
+    const prompt = "Je helpt een Nederlandse clipper die korte clips maakt van podcasts, streams en interviews voor TikTok, Instagram Reels en YouTube Shorts, en geld verdient via clipping-campagnes (Whop, Vyro, Clipping.net).\n" +
+      "Zijn best presterende posts: " + JSON.stringify(topPosts) + "\nZijn best scorende AI-clips: " + JSON.stringify(topClips) + "\nIdeeën die hij al heeft (niet herhalen): " + JSON.stringify(saved) + "\n" +
+      "Bedenk 5 nieuwe, concrete clip-ideeën die passen bij wat nu werkt. Antwoord in het Nederlands, alleen als JSON-array van objecten met de velden: title (max 90 tekens), hook (de eerste zin of het moment dat de kijker vasthoudt, max 160 tekens), why (waarom dit werkt op basis van de data, max 160 tekens), platform (tiktok, instagram of youtube).";
+    try {
+      const res = await sample.json(prompt, { modelTier: "default", cache: false });
+      const arr = Array.isArray(res) ? res : (res && Array.isArray(res.ideas) ? res.ideas : []);
+      state.suggestions = arr.filter((x) => x && x.title).slice(0, 5).map((x) => ({ title: String(x.title), hook: String(x.hook || ""), why: String(x.why || ""), platform: String(x.platform || "").toLowerCase() }));
+      if (!state.suggestions.length) toast("Geen ideeën ontvangen, probeer het nog eens");
+    } catch (err) {
+      const c = err && err.code; toast(c === "not_granted" ? "Je hebt Claude geen toestemming gegeven" : c === "rate_limited" ? "Even te vaak gevraagd, probeer het zo opnieuw" : "Ideeën bedenken lukte niet");
+    } finally { btn.disabled = false; btn.innerHTML = old; render(); }
+  }
+
+  // ---------------- data: n8n ----------------
+  function setSource(kind, text) { $("src").dataset.state = kind; $("srcText").textContent = text; $("drawerSrc").textContent = text + (state.stamp ? " · opgehaald " + new Date(state.stamp).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }) : "");
+    $("updated").textContent = state.stamp ? "Laatst opgehaald " + new Date(state.stamp).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : " "; }
+  function notice(text, kind, btn) { $("notice").hidden = !text; $("notice").dataset.kind = kind || ""; $("noticeText").textContent = text || ""; $("noticeBtn").hidden = !btn; }
+  function loadDemo() { const d = demo(); state.clips = d.clips.map(normClip); state.stats = d.stats.map(normStat); state.posts = d.posts.map(normPost); state.audience = d.audience.map(normAud); state.payouts = []; state.demo = true; }
+  function applyLive() {
+    const L = state.live; const any = ["clips", "stats", "posts", "audience"].some((k) => L[k] && L[k].length);
+    state.payouts = (L.payouts || []).map(normPay);
+    if (!any) { loadDemo(); state.payouts = (L.payouts || []).map(normPay); setSource("live", "Gekoppeld, nog leeg"); notice("n8n is gekoppeld, maar je accounts en clips zijn nog leeg. Je ziet voorbeeldcijfers tot je eerste echte gegevens binnenkomen. Money made en ideeën zijn wel echt.", "", false); scheduleRender(); return; }
+    state.demo = false; state.clips = (L.clips || []).map(normClip); state.stats = (L.stats || []).map(normStat); state.posts = (L.posts || []).map(normPost); state.audience = (L.audience || []).map(normAud);
+    setSource("live", "Live uit n8n"); notice("", "", false); scheduleRender();
+  }
+  function handleError(err) {
+    const code = err && err.code;
+    if ((code === "server_unavailable" || code === "rate_limited") && !state.demo) { notice("n8n reageert even niet. Je ziet de laatst opgehaalde cijfers.", "", false); return; }
+    loadDemo(); setSource("error", "Voorbeelddata");
+    if (code === "needs_reauth") notice("Je n8n-koppeling is verlopen. Koppel n8n opnieuw in claude.ai via Instellingen, Connectors. Je ziet nu voorbeeldcijfers.", "crit", false);
+    else if (code === "server_not_connected" || code === "selection_required") notice("Dalfon Clipper leest je cijfers uit n8n, maar n8n is nog niet gekoppeld. Voeg n8n toe in claude.ai via Instellingen, Connectors. Je ziet nu voorbeeldcijfers.", "", false);
+    else if (code === "approval_required" || code === "not_in_manifest" || code === "consent_required") notice("Geef Dalfon Clipper toestemming om je n8n-gegevens te lezen. Tot die tijd zie je voorbeeldcijfers.", "", true);
+    else if (code === "blocked_by_policy") notice("Je organisatie blokkeert het lezen van n8n vanaf deze pagina. Je ziet voorbeeldcijfers.", "crit", false);
+    else notice("Je cijfers konden niet uit n8n worden opgehaald" + (err && err.message ? " (" + err.message + ")" : "") + ". Je ziet voorbeeldcijfers.", "crit", false);
+    scheduleRender();
+  }
+  const input = (key, skip) => Object.assign({ dataTableId: TABLES[key], projectId: PROJECT, limit: PAGE, sortBy: "createdAt:desc" }, skip ? { skip } : {});
+  async function fetchRest(key, first) { let all = first.slice(), skip = first.length;
+    while (skip % PAGE === 0 && skip > 0 && skip < 3000) { const res = await mcp.callTool(SERVER, TOOL, input(key, skip), { cache: false }); const more = (res.payload && res.payload.rows) || []; all = all.concat(more); if (more.length < PAGE) break; skip += more.length; }
+    return all; }
+  async function onData(key, result) { let rows = (result.payload && Array.isArray(result.payload.rows)) ? result.payload.rows : [];
+    try { if (rows.length === PAGE) rows = await fetchRest(key, rows); } catch (e) {}
+    state.live[key] = rows; state.stamp = (result.cache && result.cache.storedAt) || Date.now(); applyLive(); }
+  function watchAll() { Object.keys(TABLES).forEach((key) => { if (unwatch[key]) { try { unwatch[key](); } catch (e) {} }
+    unwatch[key] = mcp.watchTool(SERVER, TOOL, input(key), (ev) => { if (ev.type === "data") onData(key, ev.result); else handleError(ev.error); }, { refetchInterval: REFRESH[key], cache: { staleTime: 30000, gcTime: 900000 } }); }); }
+  async function manualLoad() { if (!mcp) { render(); return; } const b = $("refresh"); b.classList.add("spin"); b.disabled = true;
+    try { for (const key of Object.keys(TABLES)) { const res = await mcp.callTool(SERVER, TOOL, input(key), { cache: { staleTime: 0, refresh: true } }); await onData(key, res); } watchAll(); toast("Bijgewerkt"); }
+    catch (e) { handleError(e); } finally { b.classList.remove("spin"); b.disabled = false; } }
+  $("refresh").addEventListener("click", manualLoad); $("noticeBtn").addEventListener("click", manualLoad);
+
+  // ---------------- data: page store (money + ideas) ----------------
+  function startDb() {
+    const fail = () => { state.dbState = "unavailable"; scheduleRender(); };
+    const timer = setTimeout(() => { if (state.dbState === "loading") fail(); }, 10000);
+    let got = 0; const ready = () => { if (++got >= 2) { clearTimeout(timer); state.dbState = "ready"; } };
+    db.collection("money").onSnapshot((snap) => { state.money = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())); ready(); scheduleRender(); },
+      (err) => { clearTimeout(timer); state.dbState = err && (err.code === "permission_denied" || err.code === "not_granted") ? "denied" : "unavailable"; scheduleRender(); });
+    db.collection("ideas").onSnapshot((snap) => { state.ideas = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())); ready(); scheduleRender(); },
+      () => { clearTimeout(timer); fail(); });
+  }
+
+  // ---------------- boot ----------------
+  loadDemo(); setSource("demo", "Voorbeelddata");
+  const h = location.hash.slice(1); if (PAGES.some((p) => p.id === h)) state.page = h;
+  render();
+  const offline = "Live cijfers zijn alleen beschikbaar als je Dalfon Clipper in claude.ai opent met n8n gekoppeld. Je ziet nu voorbeeldcijfers.";
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("mcp").then((m) => { if (!m) { notice(offline, "", false); return; } mcp = m; setSource("demo", "Verbinden met n8n…"); watchAll(); }).catch(() => notice(offline, "", false));
+    window.claude.use("db").then((d) => { if (!d) { state.dbState = "unavailable"; scheduleRender(); return; } db = d; startDb(); }).catch(() => { state.dbState = "unavailable"; scheduleRender(); });
+    window.claude.use("sample").then((s) => { sample = s || null; if (state.page === "ideeen") scheduleRender(); }).catch(() => {});
+  } else { notice(offline, "", false); state.dbState = "unavailable"; render(); }
+})();
+</script>
+
+</body></html>
