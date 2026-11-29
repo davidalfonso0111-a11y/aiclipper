@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Dalfon Clipper Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Inter:wght@400;500;600&display=swap">
 <style>
 :root{--bg:#0b0d12;--surface:#12151d;--surface-2:#1a1e2a;--line:#252a38;--fg:#f4f6fb;--muted:#8f97ab;--accent:#2f6bff;--accent-2:#8aa8ff;--accent-soft:#142350;--good:#3fd39b;--good-soft:#0f2e23;--warn:#f5b84a;--warn-soft:#33260c;--crit:#ff6b6b;--crit-soft:#3a1619;--f-d:"Montserrat",system-ui,sans-serif;--f-b:"Inter",system-ui,sans-serif;color-scheme:dark}
@@ -97,10 +98,11 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
 
 <section class="gate" id="gate" hidden>
   <h2>Inloggen</h2>
-  <p style="margin:0;color:var(--muted)">Vul je Studio-sleutel in. Die wordt alleen op dit toestel bewaard.</p>
+  <p style="margin:0;color:var(--muted)">Log in met je e-mail en wachtwoord van Dalfon Clipper.</p>
   <form id="gateForm" style="display:grid;gap:10px">
-    <input id="keyIn" type="password" autocomplete="current-password" placeholder="Sleutel" required aria-label="Sleutel">
-    <button class="btn primary" type="submit">Open Studio</button>
+    <input id="emailIn" type="email" autocomplete="username" placeholder="E-mail" required aria-label="E-mail">
+    <input id="pwIn" type="password" autocomplete="current-password" placeholder="Wachtwoord" required aria-label="Wachtwoord">
+    <button class="btn primary" type="submit" id="gateBtn">Inloggen</button>
   </form>
   <p id="gateErr" style="margin:0;color:var(--crit)" hidden></p>
 </section>
@@ -115,9 +117,12 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
 
 <script>
 (() => {
-  const API = "https://hibachi.app.n8n.cloud/webhook/clipper-dashboard";
-  const ACT = "https://hibachi.app.n8n.cloud/webhook/clipper-studio-action";
-  const LS = "dalfon.studio.key", SEEN = "dalfon.studio.seen", REFRESH = 30000;
+  const API = "https://hibachi.app.n8n.cloud/webhook/clipper-studio";
+  const SB_URL = "https://odwaynsnzsrcpddtuoim.supabase.co", SB_KEY = "sb_publishable_H0pGkGGPGeHoXNqu1A8dfA_C340Jb1N";
+  const SEEN = "dalfon.studio.seen", REFRESH = 30000;
+  const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
+  async function token() { if (!sb) return ""; const { data } = await sb.auth.getSession(); return data && data.session ? data.session.access_token : ""; }
+  async function call(body) { const t = await token(); if (!t) throw Object.assign(new Error("login"), { login: true }); const res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify(Object.assign({ token: t }, body)), cache: "no-store" }); const j = await res.json().catch(() => null); if (res.status === 401 || (j && j.error === "login")) throw Object.assign(new Error("login"), { login: true }); if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || "Mislukt"); return j; }
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safe = (u) => typeof u === "string" && /^https:\/\//i.test(u) ? u : "";
@@ -125,10 +130,8 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   const compact = (v) => v === null ? "–" : v >= 1e6 ? (v / 1e6).toFixed(1).replace(".", ",") + "M" : v >= 1e3 ? (v / 1e3).toFixed(1).replace(".", ",") + "K" : String(Math.round(v));
   const ago = (d) => { if (!d) return ""; const m = (Date.now() - d) / 6e4; if (m < 1) return "net"; if (m < 60) return Math.round(m) + " min geleden"; const h = m / 60; if (h < 24) return Math.round(h) + " uur geleden"; const dd = Math.round(h / 24); return dd === 1 ? "gisteren" : dd + " dagen geleden"; };
   const ST = { awaiting_approval: "Wacht op jou", approved: "Klaar om te posten", posted: "Gepost", rejected: "Afgewezen", deleted: "Verwijderd", failed: "Mislukt", processing: "Bezig" };
-  const st = { key: "", clips: [], filter: "awaiting_approval", sort: "new", q: "", busy: {}, sure: null, seen: new Set(), loaded: false };
-  try { st.key = localStorage.getItem(LS) || ""; st.seen = new Set(JSON.parse(localStorage.getItem(SEEN) || "[]")); } catch (e) {}
-  const u = new URL(location.href);
-  if (u.searchParams.get("key")) { st.key = u.searchParams.get("key"); try { localStorage.setItem(LS, st.key); } catch (e) {} u.searchParams.delete("key"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
+  const st = { email: "", clips: [], filter: "awaiting_approval", sort: "new", q: "", busy: {}, sure: null, seen: new Set(), loaded: false };
+  try { st.seen = new Set(JSON.parse(localStorage.getItem(SEEN) || "[]")); } catch (e) {}
 
   function toast(msg, err) { const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
   function live(s, txt) { $("live").dataset.s = s; $("liveT").textContent = txt; }
@@ -144,22 +147,20 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   }
 
   async function load(manual) {
-    if (!st.key) return gate();
     try {
-      const res = await fetch(API + "?key=" + encodeURIComponent(st.key), { cache: "no-store" });
-      const txt = await res.text();
-      let j = null; try { j = JSON.parse(txt); } catch (e) {}
-      if (!j || !Array.isArray(j.clips)) { if (!st.loaded) return gate("Deze sleutel werkt niet."); throw new Error("bad"); }
+      const j = await call({ action: "list" });
+      if (!Array.isArray(j.clips)) throw new Error("bad");
+      st.email = j.email || st.email;
       st.clips = j.clips.map(norm).filter((c) => c.stage === "done" || (!c.stage && c.status !== "processing"));
       if (!st.loaded) { st.loaded = true; if (!st.seen.size) { st.clips.forEach((c) => st.seen.add(c.id)); saveSeen(); } }
       $("gate").hidden = true; $("app").hidden = false;
       live("ok", "Live · " + new Date().toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }));
       render(); if (manual) toast("Bijgewerkt");
-    } catch (e) { live("err", "Geen verbinding"); if (manual) toast("Kon de clips niet ophalen", true); }
+    } catch (e) { if (e.login) return gate(st.loaded ? "Je sessie is verlopen. Log opnieuw in." : ""); live("err", "Geen verbinding"); if (manual) toast("Kon de clips niet ophalen", true); }
   }
   function saveSeen() { try { localStorage.setItem(SEEN, JSON.stringify([...st.seen].slice(-2000))); } catch (e) {} }
 
-  function gate(err) { $("app").hidden = true; $("gate").hidden = false; $("gateErr").hidden = !err; $("gateErr").textContent = err || ""; live("err", "Niet ingelogd"); setTimeout(() => $("keyIn").focus(), 0); }
+  function gate(err) { $("app").hidden = true; $("gate").hidden = false; $("gateErr").hidden = !err; $("gateErr").textContent = err || ""; live("err", "Niet ingelogd"); st.loaded = false; if (!sb) { $("gateErr").hidden = false; $("gateErr").textContent = "Inloggen kon niet laden. Vernieuw de pagina."; } setTimeout(() => $("emailIn").focus(), 0); }
 
   function render() {
     const all = st.clips, live_ = all.filter((c) => c.status !== "deleted");
@@ -199,13 +200,11 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   async function act(action, id) {
     st.busy[id] = action; st.sure = null; render();
     try {
-      const res = await fetch(ACT, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ key: st.key, clip_id: id, action }) });
-      const j = await res.json().catch(() => null);
-      if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || "Mislukt");
+      const j = await call({ clip_id: id, action });
       const c = st.clips.find((x) => x.id === id); if (c) c.status = j.status;
       st.seen.add(id); saveSeen();
       toast(action === "post" ? "Goedgekeurd. De video staat in je Telegram, klaar om te posten." : action === "delete" ? "Verwijderd. Je vindt hem in de prullenbak." : "Teruggezet.");
-    } catch (e) { toast("Dat lukte niet: " + e.message, true); }
+    } catch (e) { if (e.login) { delete st.busy[id]; return gate("Je sessie is verlopen. Log opnieuw in."); } toast("Dat lukte niet: " + e.message, true); }
     delete st.busy[id]; render();
   }
 
@@ -219,12 +218,19 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   document.addEventListener("play", (e) => { const card = e.target.closest && e.target.closest(".card"); if (card && !st.seen.has(card.dataset.id)) { st.seen.add(card.dataset.id); saveSeen(); } }, true);
   document.addEventListener("input", (e) => { if (e.target.id === "q") { st.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $("q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } });
   document.addEventListener("change", (e) => { if (e.target.id === "sort") { st.sort = e.target.value; render(); } });
-  $("gateForm").addEventListener("submit", (e) => { e.preventDefault(); st.key = $("keyIn").value.trim(); try { localStorage.setItem(LS, st.key); } catch (x) {} st.loaded = false; load(); });
+  $("gateForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); if (!sb) return;
+    const btn = $("gateBtn"); btn.disabled = true; btn.textContent = "Bezig…"; $("gateErr").hidden = true;
+    const { error } = await sb.auth.signInWithPassword({ email: $("emailIn").value.trim(), password: $("pwIn").value });
+    btn.disabled = false; btn.textContent = "Inloggen";
+    if (error) { $("gateErr").hidden = false; $("gateErr").textContent = /invalid/i.test(error.message) ? "E-mail of wachtwoord klopt niet." : "Inloggen mislukt: " + error.message; return; }
+    $("pwIn").value = ""; load();
+  });
   $("refresh").addEventListener("click", () => load(true));
-  $("logout").addEventListener("click", () => { try { localStorage.removeItem(LS); } catch (x) {} st.key = ""; st.clips = []; st.loaded = false; gate(); });
-  setInterval(() => { const playing = [...document.querySelectorAll("video")].some((v) => !v.paused); const typing = document.activeElement && document.activeElement.id === "q"; if (!document.hidden && !playing && !typing && st.key && !Object.keys(st.busy).length) load(); }, REFRESH);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && st.key) load(); });
-  load();
+  $("logout").addEventListener("click", async () => { try { if (sb) await sb.auth.signOut(); } catch (x) {} st.clips = []; gate(); });
+  setInterval(() => { const playing = [...document.querySelectorAll("video")].some((v) => !v.paused); const typing = document.activeElement && document.activeElement.id === "q"; if (!document.hidden && !playing && !typing && st.loaded && !Object.keys(st.busy).length) load(); }, REFRESH);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && st.loaded) load(); });
+  (async () => { if (await token()) load(); else gate(); })();
 })();
 </script>
 </body>
