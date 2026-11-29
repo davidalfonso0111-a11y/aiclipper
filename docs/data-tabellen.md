@@ -16,13 +16,20 @@ Elke clip en job. De hoofdworkflow werkt rijen bij op `clip_id`. Het dashboard l
 | brainrot | boolean | Split-screen of niet |
 | stage | string | `queued`, `downloading`, `transcribing`, `scoring`, `rendering`, `done`, `failed` |
 | progress | number | 0 tot 100 |
-| status | string | `awaiting_approval`, `approved`, `posted`, `rejected`, `failed` |
+| status | string | `awaiting_approval`, `approved`, `posted`, `rejected`, `failed`, `deleted` |
 | platform | string | `tiktok`, `instagram`, `youtube` |
 | campaign | string | Bv. Whop, Vyro, Clipping.net |
 | views | number | Views |
 | earnings | number | Inkomsten in USD |
 | posted_at | string | Datum van posten |
 | error | string | Foutmelding |
+| duration_s | number | Lengte van de clip in seconden |
+| crop_mode | string | `track` (AI volgt de actie) of `wide` (vervaagde achtergrond) |
+| stored_url | string | Publieke link in Supabase Storage |
+| likes | number | Likes |
+| comments | number | Reacties |
+| post_url | string | Link naar de geposte video |
+| deleted_at | dateTime | Wanneer verwijderd in de Studio |
 
 ## ai_clipper_subtitles
 Ondertitelbestanden die Rendi ophaalt via het webhook **Serve Subtitle File**.

@@ -1,0 +1,445 @@
+{
+  "name": "AI Clipper – Video opslag (Supabase)",
+  "nodes": [
+    {
+      "id": "bdac50aa-7ca5-4db6-ae69-99f25e84e1d2",
+      "name": "Eenmalig: bucket aanmaken",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d93f5923-3cc2-4f0b-bd3a-28720864ed68",
+      "name": "Maak bucket clips",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://JOUW-PROJECT.supabase.co/storage/v1/bucket",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"id\":\"clips\",\"name\":\"clips\",\"public\":true,\"file_size_limit\":52428800,\"allowed_mime_types\":[\"video/mp4\"]}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "b4de6298-b4a2-487d-8aea-138b2b538051",
+      "name": "Elke 2 minuten",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        224
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f02b7c62-ba5a-44bd-832c-9b1457bbee5c",
+      "name": "Haal nieuwe clips",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        224
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "iUfuG5haLK6KLdJr",
+          "cachedResultName": "ai_clipper_clips"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "stage",
+              "condition": "eq",
+              "keyValue": "done"
+            },
+            {
+              "keyName": "stored_url",
+              "condition": "isEmpty"
+            },
+            {
+              "keyName": "clip_url",
+              "condition": "isNotEmpty"
+            },
+            {
+              "keyName": "status",
+              "condition": "neq",
+              "keyValue": "deleted"
+            }
+          ]
+        },
+        "limit": 3,
+        "orderBy": true,
+        "orderByColumn": "createdAt",
+        "orderByDirection": "DESC"
+      }
+    },
+    {
+      "id": "0d9fb770-de56-479d-8073-59afc0d1c50f",
+      "name": "Download video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        224
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.clip_url }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "7d24bed7-4d4c-4184-ab11-e32dc339443e",
+      "name": "Upload naar Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        224
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://JOUW-PROJECT.supabase.co/storage/v1/object/clips/{{ $('Haal nieuwe clips').item.json.clip_id }}.mp4",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-upsert",
+              "value": "true"
+            },
+            {
+              "name": "Content-Type",
+              "value": "video/mp4"
+            },
+            {
+              "name": "cache-control",
+              "value": "3600"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "59415fc2-fb88-4f6e-ae50-83dd29171ee0",
+      "name": "Bewaar opslaglink",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        224
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "iUfuG5haLK6KLdJr",
+          "cachedResultName": "ai_clipper_clips"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "clip_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Haal nieuwe clips').item.json.clip_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "stored_url": "={{ $json.Key ? 'https://JOUW-PROJECT.supabase.co/storage/v1/object/public/clips/' + $('Haal nieuwe clips').item.json.clip_id + '.mp4' : '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "stored_url",
+              "displayName": "stored_url",
+              "type": "string",
+              "display": true,
+              "required": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "160275c6-69ae-419b-98b2-d3224e514c51",
+      "name": "Elke nacht opruimen",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        448
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9718ad81-31f9-4e53-9c95-e474116e3781",
+      "name": "Verwijderd > 7 dagen",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        448
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "iUfuG5haLK6KLdJr",
+          "cachedResultName": "ai_clipper_clips"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "deleted"
+            },
+            {
+              "keyName": "stored_url",
+              "condition": "isNotEmpty"
+            },
+            {
+              "keyName": "deleted_at",
+              "condition": "lt",
+              "keyValue": "={{ $now.minus({ days: 7 }).toISO() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "b73a2246-2063-4eb5-aa9d-77e651e3cacb",
+      "name": "Verwijder bestand",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        448
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://JOUW-PROJECT.supabase.co/storage/v1/object/clips/{{ $json.clip_id }}.mp4",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "febff72a-1ed4-4a73-93be-8abc2dc1d007",
+      "name": "Wis opslaglink",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        448
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "iUfuG5haLK6KLdJr",
+          "cachedResultName": "ai_clipper_clips"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "clip_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Verwijderd > 7 dagen').item.json.clip_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "stored_url": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "stored_url",
+              "displayName": "stored_url",
+              "type": "string",
+              "display": true,
+              "required": false
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Eenmalig: bucket aanmaken": {
+      "main": [
+        [
+          {
+            "node": "Maak bucket clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elke 2 minuten": {
+      "main": [
+        [
+          {
+            "node": "Haal nieuwe clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Haal nieuwe clips": {
+      "main": [
+        [
+          {
+            "node": "Download video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download video": {
+      "main": [
+        [
+          {
+            "node": "Upload naar Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload naar Supabase": {
+      "main": [
+        [
+          {
+            "node": "Bewaar opslaglink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elke nacht opruimen": {
+      "main": [
+        [
+          {
+            "node": "Verwijderd > 7 dagen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verwijderd > 7 dagen": {
+      "main": [
+        [
+          {
+            "node": "Verwijder bestand",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verwijder bestand": {
+      "main": [
+        [
+          {
+            "node": "Wis opslaglink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,1 +1,1991 @@
-{"name":"AI Clipper – Telegram","nodes":[{"id":"e03eaffb-e1ab-45d0-b90a-c3b7151faeda","name":"Telegram Message","type":"n8n-nodes-base.telegramTrigger","typeVersion":1.5,"position":[0,464],"parameters":{"updates":["message"],"additionalFields":{}},"webhookId":"ff757192-a0e3-4897-a468-d20bc40289fe"},{"id":"a5f078eb-30c7-4c0b-9c6b-f7453338cf6a","name":"Clipper Settings","type":"n8n-nodes-base.set","typeVersion":3.4,"position":[224,464],"parameters":{"mode":"manual","includeOtherFields":true,"assignments":{"assignments":[{"id":"s1","name":"minViralScore","value":70,"type":"number"},{"id":"s2","name":"maxClips","value":5,"type":"number"},{"id":"s3","name":"minClipSeconds","value":20,"type":"number"},{"id":"s4","name":"maxClipSeconds","value":55,"type":"number"},{"id":"s5","name":"brainrotVideoUrl","value":"","type":"string"},{"id":"s6","name":"brainrotRandomOffset","value":20,"type":"number"},{"id":"s7","name":"srtBaseUrl","value":"https://hibachi.app.n8n.cloud/webhook/5f0c8a3e-2b7d-4e61-9a4f-c1d2e3f4a5b6/ai-clipper-srt","type":"string"},{"id":"s8","name":"subtitleStyle","value":"Fontname=Arial,Fontsize=17,Bold=1,PrimaryColour=&H0000FFFF,OutlineColour=&H00000000,BackColour=&H80000000,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=75","type":"string"},{"id":"s9","name":"sfxVolume","value":0.6,"type":"number"},{"id":"s10","name":"rendiMaxSeconds","value":60,"type":"number"},{"id":"s11","name":"rendiVcpu","value":4,"type":"number"}]},"options":{}}},{"id":"7338c4ce-1715-48ae-b6ca-f3c2f1c30158","name":"Parse Start Command","type":"n8n-nodes-base.code","typeVersion":2,"position":[448,464],"parameters":{"mode":"runOnceForAllItems","jsCode":"const j = $input.first().json;\nconst msg = j.message || {};\nconst text = String(msg.text || msg.caption || '').trim();\nconst chatId = msg.chat ? msg.chat.id : null;\nconst parts = text.split(/\\s+/).filter(Boolean);\nconst lower = parts.map(p => p.toLowerCase());\nconst isStart = lower[0] === 'start' || lower[0] === '/start';\nlet url = parts.find(p => /^https?:\\/\\//i.test(p)) || '';\n\nconst isYouTube = /(youtube\\.com|youtu\\.be)/i.test(url);\nif (/dropbox\\.com/i.test(url)) {\n  url = url.replace(/([?&])dl=0/, '$1dl=1');\n  if (!/[?&]dl=1/.test(url)) url += (url.includes('?') ? '&' : '?') + 'dl=1';\n}\nconst drive = url.match(/drive\\.google\\.com\\/file\\/d\\/([^/?]+)/i) || url.match(/drive\\.google\\.com\\/open\\?id=([^&]+)/i);\nif (drive) url = 'https://drive.usercontent.google.com/download?id=' + drive[1] + '&export=download&confirm=t';\n\nconst langs = { nl: 'Dutch', en: 'English', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', tr: 'Turkish', ar: 'Arabic', pl: 'Polish', ru: 'Russian', ro: 'Romanian', id: 'Indonesian', hi: 'Hindi', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', sr: 'Serbian', uk: 'Ukrainian', so: 'Somali' };\nlet language = 'original';\nlet maxClips = Number(j.maxClips) || 5;\nlet minScore = Number(j.minViralScore) || 70;\nlet brainrot = false;\nfor (const p of lower.slice(1)) {\n  if (/^https?:/.test(p)) continue;\n  if (p === 'brainrot' || p === 'brain-rot' || p === 'br') { brainrot = true; continue; }\n  const lm = p.match(/^(?:taal|lang)=(.+)$/);\n  const code = lm ? lm[1] : p;\n  if (langs[code]) { language = langs[code]; continue; }\n  if (lm) { language = lm[1]; continue; }\n  const sm = p.match(/^score=(\\d+)$/);\n  if (sm) { minScore = Math.max(0, Math.min(100, Number(sm[1]))); continue; }\n  const cm = p.match(/^(?:clips=)?(\\d{1,2})(?:clips?)?$/);\n  if (cm) { maxClips = Math.max(1, Math.min(10, Number(cm[1]))); continue; }\n}\nconst brainrotReady = brainrot && !!j.brainrotVideoUrl;\nreturn [{ json: {\n  isStart, hasUrl: !!url, chatId, url, isYouTube, language, brainrot, brainrotReady,\n  mode: brainrotReady ? 'brainrot' : 'normal',\n  maxClips, minScore,\n  minClipSeconds: Number(j.minClipSeconds) || 20,\n  maxClipSeconds: Number(j.maxClipSeconds) || 55,\n  brainrotVideoUrl: j.brainrotVideoUrl || '',\n  brainrotRandomOffset: Number(j.brainrotRandomOffset) || 0,\n  srtBaseUrl: String(j.srtBaseUrl || '').replace(/\\/$/, ''),\n  subtitleStyle: j.subtitleStyle,\n  sfxVolume: Number(j.sfxVolume) || 0.6,\n  rendiMaxSeconds: Number(j.rendiMaxSeconds) || 60,\n  rendiVcpu: Number(j.rendiVcpu) || 4,\n  jobId: String($execution.id)\n} }];"}},{"id":"3e00447f-b3d5-40d0-a226-3a514235262d","name":"Only Start Commands","type":"n8n-nodes-base.filter","typeVersion":2.2,"position":[672,464],"parameters":{"conditions":{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"loose"},"conditions":[{"leftValue":"={{ $json.isStart }}","operator":{"type":"boolean","operation":"true","singleValue":true},"rightValue":""}],"combinator":"and"},"options":{}}},{"id":"14762405-1ea1-47d8-82c3-230688053674","name":"Has Video Link?","type":"n8n-nodes-base.if","typeVersion":2.2,"position":[896,464],"parameters":{"conditions":{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"loose"},"conditions":[{"leftValue":"={{ $json.hasUrl }}","operator":{"type":"boolean","operation":"true","singleValue":true},"rightValue":""}],"combinator":"and"},"options":{}}},{"id":"876c0770-dc78-4876-9c20-b2fbec50628b","name":"Send Started Message","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[1120,368],"parameters":{"resource":"message","operation":"sendMessage","chatId":"={{ $json.chatId }}","text":"=🎬 Bezig met je video!\nTaal ondertitels: {{ $json.language === \"original\" ? \"origineel\" : $json.language }}\nModus: {{ $json.mode }}{{ $json.brainrot && !$json.brainrotReady ? \" (brainrot-video nog niet ingesteld, ik maak normale clips)\" : \"\" }}\nMinimale viral score: {{ $json.minScore }}/100, max {{ $json.maxClips }} clips.\n\nDit duurt meestal 3 tot 10 minuten. Je krijgt elke clip hier zodra hij klaar is.","additionalFields":{"appendAttribution":false}},"webhookId":"587a8208-026c-46a3-8fc1-06b912dab050"},{"id":"61819259-e42f-4f48-9bee-0d2af9094c6f","name":"Is YouTube Link?","type":"n8n-nodes-base.if","typeVersion":2.2,"position":[1344,368],"parameters":{"conditions":{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"loose"},"conditions":[{"leftValue":"={{ $('Parse Start Command').first().json.isYouTube }}","operator":{"type":"boolean","operation":"true","singleValue":true},"rightValue":""}],"combinator":"and"},"options":{}}},{"id":"5c4197bd-29af-416d-b03f-49a0ee734acd","name":"Download YouTube Via Apify","type":"n8n-nodes-base.httpRequest","typeVersion":4.5,"position":[1568,288],"parameters":{"method":"POST","url":"https://api.apify.com/v2/acts/johnvc~youtube-download-api/run-sync-get-dataset-items","authentication":"genericCredentialType","genericAuthType":"httpTemplatedCustomAuth","sendQuery":true,"specifyQuery":"keypair","queryParameters":{"parameters":[{"name":"timeout","value":"290"}]},"sendBody":true,"contentType":"json","specifyBody":"json","jsonBody":"={{ JSON.stringify({ videoUrls: [$('Parse Start Command').first().json.url], format: 'video', quality: '720p', videoCodec: 'h264', maxMinutes: 120 }) }}","options":{"timeout":300000}}},{"id":"31cd2ce3-80b0-4608-a8d7-fbd339cb60e6","name":"Build Audio Extract Job","type":"n8n-nodes-base.code","typeVersion":2,"position":[1792,368],"parameters":{"mode":"runOnceForAllItems","jsCode":"const p = $('Parse Start Command').first().json;\nlet videoUrl = p.url;\nif (p.isYouTube) {\n  const items = $input.all().map(i => i.json);\n  const hit = items.find(x => x && x.fileUrl);\n  if (!hit) throw new Error('YouTube-download via Apify mislukt: ' + JSON.stringify(items[0] || {}).slice(0, 300));\n  videoUrl = hit.fileUrl;\n}\nreturn [{ json: {\n  videoUrl,\n  input_files: { in_1: videoUrl },\n  output_files: { out_1: 'audio.mp3' },\n  ffmpeg_command: '-i {{in_1}} -vn -ac 1 -ar 16000 -b:a 32k {{out_1}}',\n  max_seconds: p.rendiMaxSeconds,\n  vcpu_count: p.rendiVcpu\n} }];"}},{"id":"a70a9852-6027-4685-ba66-4cca0f7966b7","name":"Send Usage Help","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[1120,560],"parameters":{"resource":"message","operation":"sendMessage","chatId":"={{ $json.chatId }}","text":"=👋 <b>AI Clipper</b>\n\nStuur: <code>start [videolink] [taal] [brainrot] [aantal]</code>\n\nVoorbeelden:\n<code>start https://youtu.be/abc123</code>\n<code>start https://www.dropbox.com/s/xyz/podcast.mp4 nl</code>\n<code>start https://youtu.be/abc123 en brainrot 3</code>\n<code>start https://youtu.be/abc123 score=80</code>\n\nTalen: nl, en, de, fr, es, it, pt, tr, ar, pl, ... (of taal=Swahili). Zonder taal blijven de ondertitels in de originele taal.\n\nJe chat-ID is <code>{{ $json.chatId }}</code>","additionalFields":{"appendAttribution":false,"parse_mode":"HTML"}},"webhookId":"94ec9539-e97d-4e30-a2c2-fef2e0963f84"},{"id":"6bc391c9-577e-48c4-b9ad-7feee7614021","name":"Extract Audio With Rendi","type":"n8n-nodes-base.executeWorkflow","typeVersion":1.4,"position":[2064,576],"parameters":{"source":"database","workflowId":{"__rl":true,"mode":"id","value":"l9hLyzUn4cSEPZ9Z","cachedResultName":"AI Clipper – Rendi FFmpeg uitvoeren"},"mode":"once","workflowInputs":{"mappingMode":"defineBelow","value":{"input_files":"={{ $json.input_files }}","output_files":"={{ $json.output_files }}","ffmpeg_command":"={{ $json.ffmpeg_command }}","max_seconds":"={{ $json.max_seconds }}","vcpu_count":"={{ $json.vcpu_count }}"},"matchingColumns":[],"schema":[{"id":"input_files","displayName":"input_files","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"object"},{"id":"output_files","displayName":"output_files","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"object"},{"id":"ffmpeg_command","displayName":"ffmpeg_command","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"string"},{"id":"max_seconds","displayName":"max_seconds","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"number"},{"id":"vcpu_count","displayName":"vcpu_count","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"number"}]},"options":{"waitForSubWorkflow":true}}},{"id":"c103654d-407b-4f20-9b10-6fed2c03932a","name":"Audio Extracted?","type":"n8n-nodes-base.if","typeVersion":2.2,"position":[2288,576],"parameters":{"conditions":{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"loose"},"conditions":[{"leftValue":"={{ $json.status }}","operator":{"type":"string","operation":"equals"},"rightValue":"SUCCESS"}],"combinator":"and"},"options":{}}},{"id":"3f256ec4-ff25-4262-a6aa-699985ac60e9","name":"Transcribe With Groq Whisper","type":"n8n-nodes-base.httpRequest","typeVersion":4.5,"position":[2512,480],"parameters":{"method":"POST","url":"https://api.groq.com/openai/v1/audio/transcriptions","authentication":"predefinedCredentialType","nodeCredentialType":"groqApi","sendBody":true,"contentType":"multipart-form-data","bodyParameters":{"parameters":[{"parameterType":"formData","name":"model","value":"whisper-large-v3-turbo"},{"parameterType":"formData","name":"url","value":"={{ $json.storage_url }}"},{"parameterType":"formData","name":"response_format","value":"verbose_json"},{"parameterType":"formData","name":"timestamp_granularities[]","value":"word"},{"parameterType":"formData","name":"timestamp_granularities[]","value":"segment"}]},"options":{"timeout":300000}},"retryOnFail":true,"maxTries":3,"waitBetweenTries":5000},{"id":"84c3e023-fea9-41a1-9b58-63c4f6ced8e4","name":"Prepare Transcript For AI","type":"n8n-nodes-base.code","typeVersion":2,"position":[2736,480],"parameters":{"mode":"runOnceForAllItems","jsCode":"const r = $input.first().json;\nconst p = $('Parse Start Command').first().json;\nconst r1 = x => Math.round(Number(x) * 100) / 100;\nconst segments = (r.segments || []).map(s => ({ start: r1(s.start), end: r1(s.end), text: String(s.text || '').trim() })).filter(s => s.text);\nconst words = (r.words || []).map(w => ({ w: String(w.word || '').trim(), s: r1(w.start), e: r1(w.end) })).filter(w => w.w);\nlet transcript = segments.map(s => '[' + s.start.toFixed(1) + '-' + s.end.toFixed(1) + '] ' + s.text).join('\\n');\nif (transcript.length > 600000) transcript = transcript.slice(0, 600000);\nconst duration = Number(r.duration) || (segments.length ? segments[segments.length - 1].end : 0);\nconst outLang = p.language === 'original' ? 'the original spoken language of the video' : p.language;\nconst modeHint = p.mode === 'brainrot'\n  ? 'BRAINROT MODE: prefer chaotic, absurd, funny, high-energy moments with fast pacing. Use 2 or 3 sound effects per clip.'\n  : 'Normal mode: prefer insightful, emotional, controversial or funny moments that work without context. Use 0 to 3 sound effects per clip, only where they add punch.';\nreturn [{ json: { transcript, segments, words, duration, sourceLanguage: r.language || 'unknown', outLang, modeHint,\n  candidateCount: Math.min(20, p.maxClips * 3), minS: p.minClipSeconds, maxS: p.maxClipSeconds } }];"}},{"id":"032b93f1-1ba0-4b6f-9fde-adff4c96c465","name":"Find Viral Moments With Gemini","type":"@n8n/n8n-nodes-langchain.googleGemini","typeVersion":1.2,"position":[2592,480],"parameters":{"resource":"text","operation":"message","modelId":{"__rl":true,"mode":"id","value":"models/gemini-3-flash-preview"},"messages":{"values":[{"role":"user","content":"=You are a world-class short-form video editor (TikTok, Instagram Reels, YouTube Shorts) working like Opus Clip. Find the most viral, standalone moments in the timestamped transcript below.\n\nRules:\n- Return up to {{ $json.candidateCount }} candidate clips. Each clip is {{ $json.minS }} to {{ $json.maxS }} seconds long. Use exact start and end times from the transcript timestamps.\n- A clip must open with a strong hook in the first 2 seconds (bold claim, question, emotion, conflict, surprise) and end on a complete thought or punchline.\n- Clips must not overlap.\n- Score every clip honestly from 0 to 100 for viral potential: hook strength, emotion, curiosity gap, shareability, standalone clarity and rewatch value. Be strict: only truly exceptional moments get 70 or more.\n- Write title, hook, caption and hashtags in {{ $json.outLang }}. Caption max 150 characters, 3 to 6 hashtags.\n- sound_suggestion: describe the kind of currently trending TikTok/Reels sound that fits this clip (mood, genre, tempo, trend style). The creator adds it in the app.\n- sfx: sound effect cues with \"at\" in seconds relative to the clip start and \"type\" exactly one of: whoosh, pop, boom, ding, laugh, scratch. Place them on punchlines, reveals and topic switches.\n- {{ $json.modeHint }}\n\nReturn ONLY valid JSON in this exact shape:\n{\"clips\":[{\"start\":12.3,\"end\":48.9,\"title\":\"...\",\"hook\":\"...\",\"viral_score\":86,\"score_reason\":\"...\",\"caption\":\"...\",\"hashtags\":[\"#tag\"],\"sound_suggestion\":\"...\",\"sfx\":[{\"at\":2.1,\"type\":\"whoosh\"}]}]}\n\nTRANSCRIPT (timestamps in seconds, total {{ Math.round($json.duration) }} s):\n{{ $json.transcript }}"}]},"simplify":true,"jsonOutput":true,"builtInTools":{},"options":{"maxOutputTokens":8192,"temperature":0.6}},"retryOnFail":true,"maxTries":3,"waitBetweenTries":5000},{"id":"4a1b11d3-a4ac-417e-8db9-ea4a4f0259e7","name":"Select Clips Above Score","type":"n8n-nodes-base.code","typeVersion":2,"position":[2944,480],"parameters":{"mode":"runOnceForAllItems","jsCode":"const p = $('Parse Start Command').first().json;\nconst t = $('Prepare Transcript For AI').first().json;\nconst raw = $input.first().json;\nfunction extractText(o) {\n  if (!o) return '';\n  if (typeof o === 'string') return o;\n  if (o.content && Array.isArray(o.content.parts)) return o.content.parts.map(x => x.text || '').join('');\n  if (typeof o.text === 'string') return o.text;\n  if (typeof o.output === 'string') return o.output;\n  if (typeof o.message === 'object') return extractText(o.message);\n  return JSON.stringify(o);\n}\nlet data = null;\nif (raw && Array.isArray(raw.clips)) data = raw;\nif (!data) {\n  let txt = extractText(raw).replace(/```json|```/g, '').trim();\n  try { data = JSON.parse(txt); } catch (e) {\n    const m = txt.match(/\\{[\\s\\S]*\\}/);\n    try { data = m ? JSON.parse(m[0]) : null; } catch (e2) { data = null; }\n  }\n}\nconst all = (data && Array.isArray(data.clips)) ? data.clips : [];\nconst segs = t.segments || [];\nconst words = t.words || [];\nconst dur = Number(t.duration) || 1e9;\nconst SFX = { whoosh: 1, pop: 1, boom: 1, ding: 1, laugh: 1, scratch: 1 };\nfunction snap(x, key) {\n  let best = x, bd = 2.5;\n  for (const s of segs) { const d = Math.abs(s[key] - x); if (d < bd) { bd = d; best = s[key]; } }\n  return best;\n}\nlet cands = all.map(c => {\n  let start = Math.max(0, Number(c.start) || 0);\n  let end = Number(c.end) || start + 30;\n  start = snap(start, 'start');\n  end = snap(end, 'end');\n  if (end - start > p.maxClipSeconds) end = start + p.maxClipSeconds;\n  if (end - start < p.minClipSeconds) end = Math.min(dur, start + p.minClipSeconds);\n  return {\n    start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100,\n    title: String(c.title || 'Clip'), hook: String(c.hook || ''),\n    score: Math.round(Number(c.viral_score) || 0), score_reason: String(c.score_reason || ''),\n    caption: String(c.caption || ''),\n    hashtags: Array.isArray(c.hashtags) ? c.hashtags.map(String) : String(c.hashtags || '').split(/\\s+/).filter(Boolean),\n    sound_suggestion: String(c.sound_suggestion || ''),\n    sfx: Array.isArray(c.sfx) ? c.sfx : []\n  };\n}).filter(c => c.end - c.start >= 5);\nconst bestScore = cands.reduce((m, c) => Math.max(m, c.score), 0);\ncands = cands.filter(c => c.score >= p.minScore).sort((a, b) => b.score - a.score);\nconst chosen = [];\nfor (const c of cands) {\n  if (chosen.some(o => c.start < o.end && c.end > o.start)) continue;\n  chosen.push(c);\n  if (chosen.length >= p.maxClips) break;\n}\nchosen.forEach((c, i) => {\n  const len = c.end - c.start;\n  c.index = i + 1;\n  c.duration = Math.round(len * 100) / 100;\n  c.words = words.filter(w => w.s >= c.start - 0.05 && w.e <= c.end + 0.05).map(w => ({ w: w.w, s: Math.round((w.s - c.start) * 100) / 100, e: Math.round((w.e - c.start) * 100) / 100 }));\n  c.lines = segs.filter(s => s.end > c.start && s.start < c.end).map(s => ({ text: s.text, s: Math.max(0, Math.round((s.start - c.start) * 100) / 100), e: Math.min(len, Math.round((s.end - c.start) * 100) / 100) }));\n  c.sfx = c.sfx.map(x => ({ at: Number(x.at), type: String(x.type || '').toLowerCase() })).filter(x => SFX[x.type] && x.at >= 0 && x.at < len - 0.3).slice(0, 3);\n});\nconst sfxTypes = Array.from(new Set(chosen.flatMap(c => c.sfx.map(x => x.type))));\nreturn [{ json: { count: chosen.length, candidates: all.length, bestScore, minScore: p.minScore, clips: chosen, sfxTypes } }];"}},{"id":"9677b0c6-9dd9-48ea-81e0-a29840d57004","name":"Any Clip Above Score?","type":"n8n-nodes-base.if","typeVersion":2.2,"position":[3072,368],"parameters":{"conditions":{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"loose"},"conditions":[{"leftValue":"={{ $json.count }}","operator":{"type":"number","operation":"gt"},"rightValue":0}],"combinator":"and"},"options":{}}},{"id":"f46699fa-dacc-473b-8e7b-6d9ee2363c5b","name":"List Sound Effects To Fetch","type":"n8n-nodes-base.code","typeVersion":2,"position":[3296,272],"parameters":{"mode":"runOnceForAllItems","jsCode":"const sel = $input.first().json;\nconst terms = { whoosh: 'whoosh', pop: 'pop', boom: 'boom impact', ding: 'ding', laugh: 'crowd laugh', scratch: 'record scratch' };\nconst types = sel.sfxTypes && sel.sfxTypes.length ? sel.sfxTypes : ['whoosh'];\nreturn types.map(t => ({ json: { type: t, query: terms[t] || t } }));"}},{"id":"a0e1c867-4d72-4f04-8ac9-49cab6155652","name":"Search CC0 Sound On Freesound","type":"n8n-nodes-base.httpRequest","typeVersion":4.5,"position":[3520,272],"parameters":{"method":"GET","url":"https://freesound.org/apiv2/search/text/","authentication":"genericCredentialType","genericAuthType":"httpTemplatedCustomAuth","sendQuery":true,"specifyQuery":"keypair","queryParameters":{"parameters":[{"name":"query","value":"={{ $json.query }}"},{"name":"filter","value":"license:\"Creative Commons 0\" duration:[0.2 TO 3]"},{"name":"fields","value":"id,name,previews,license"},{"name":"sort","value":"rating_desc"},{"name":"page_size","value":"3"}]},"options":{}},"onError":"continueRegularOutput"},{"id":"932db0ad-7ac3-4bd6-a219-9ad386d1615f","name":"Prepare Clip Jobs","type":"n8n-nodes-base.code","typeVersion":2,"position":[3744,272],"parameters":{"mode":"runOnceForAllItems","jsCode":"const sel = $('Select Clips Above Score').first().json;\nconst p = $('Parse Start Command').first().json;\nconst videoUrl = $('Build Audio Extract Job').first().json.videoUrl;\nconst types = $('List Sound Effects To Fetch').all().map(i => i.json.type);\nconst map = {};\n$input.all().forEach((r, i) => {\n  const results = (r.json && Array.isArray(r.json.results)) ? r.json.results : [];\n  const hit = results.find(x => x.previews && x.previews['preview-hq-mp3']);\n  if (hit && types[i]) map[types[i]] = hit.previews['preview-hq-mp3'];\n});\nreturn sel.clips.map(c => ({ json: Object.assign({}, c, {\n  sfxResolved: c.sfx.filter(x => map[x.type]).map(x => ({ at: x.at, type: x.type, url: map[x.type] })),\n  videoUrl, sourceUrl: p.url, chatId: p.chatId, language: p.language, mode: p.mode, brainrotWanted: p.brainrot,\n  total: sel.clips.length, jobId: p.jobId,\n  clipId: 'clip-' + p.jobId + '-' + c.index,\n  translatePrompt: 'Translate these subtitle lines into ' + p.language + '. Keep the meaning, tone and slang, keep each line short and punchy, and return exactly ' + c.lines.length + ' lines in the same order. If a line is already in ' + p.language + ', keep it. Return ONLY JSON: {\"lines\":[\"...\"]}\\n\\nLINES:\\n' + JSON.stringify(c.lines.map(l => l.text))\n}) }));"}},{"id":"dacf5457-2e6c-47a1-99bf-4544bfbae1be","name":"Send All Done","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[4192,0],"parameters":{"resource":"message","operation":"sendMessage","chatId":"={{ $('Parse Start Command').first().json.chatId }}","text":"=✅ Klaar! {{ $('Select Clips Above Score').first().json.count }} clip(s) met een viral score van minstens {{ $('Parse Start Command').first().json.minScore }}/100.\nStuur gerust de volgende link.","additionalFields":{"appendAttribution":false}},"executeOnce":true,"webhookId":"3005387e-a972-4cea-b98d-a4b863e19c23"},{"id":"4ce2a29d-19db-4912-83d6-95defafe6274","name":"Translate Subtitles?","type":"n8n-nodes-base.if","typeVersion":2.2,"position":[4192,192],"parameters":{"conditions":{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"loose"},"conditions":[{"leftValue":"={{ $json.language }}","operator":{"type":"string","operation":"notEquals"},"rightValue":"original"}],"combinator":"and"},"options":{}}},{"id":"dcd836fa-3a0d-47ed-b2fa-29295a26bc7f","name":"Translate Subtitles With Gemini","type":"@n8n/n8n-nodes-langchain.googleGemini","typeVersion":1.2,"position":[4416,128],"parameters":{"resource":"text","operation":"message","modelId":{"__rl":true,"mode":"id","value":"models/gemini-3-flash-preview"},"messages":{"values":[{"role":"user","content":"={{ $json.translatePrompt }}"}]},"simplify":true,"jsonOutput":true,"builtInTools":{},"options":{"maxOutputTokens":4096,"temperature":0.3}},"retryOnFail":true,"maxTries":3,"waitBetweenTries":5000,"onError":"continueRegularOutput"},{"id":"45bcbd83-2d7c-4ead-aeb7-2739798f0a3b","name":"Build Clip Render Job","type":"n8n-nodes-base.code","typeVersion":2,"position":[4768,192],"parameters":{"mode":"runOnceForAllItems","jsCode":"const c = $('Loop Over Clips').first().json;\nconst p = $('Parse Start Command').first().json;\nconst raw = $input.first().json || {};\nlet translated = null;\nif (raw.content && Array.isArray(raw.content.parts)) {\n  try {\n    const tx = raw.content.parts.map(x => x.text || '').join('').replace(/```json|```/g, '').trim();\n    const d = JSON.parse(tx);\n    if (Array.isArray(d.lines) && d.lines.length === c.lines.length) translated = d.lines.map(String);\n  } catch (e) { translated = null; }\n}\nconst D = Math.round(c.duration * 100) / 100;\nconst brainrot = c.mode === 'brainrot';\nconst maxWords = brainrot ? 2 : 3;\nlet cues = [];\nif (!translated && c.words && c.words.length) {\n  let buf = [];\n  for (const w of c.words) {\n    if (buf.length && (buf.length >= maxWords || w.s - buf[buf.length - 1].e > 0.6)) { cues.push(buf); buf = []; }\n    buf.push(w);\n  }\n  if (buf.length) cues.push(buf);\n  cues = cues.map(b => ({ s: b[0].s, e: b[b.length - 1].e, t: b.map(x => x.w).join(' ') }));\n} else {\n  c.lines.forEach((l, i) => {\n    const txt = translated ? translated[i] : l.text;\n    const ws = String(txt || '').split(/\\s+/).filter(Boolean);\n    if (!ws.length) return;\n    const groups = [];\n    for (let k = 0; k < ws.length; k += maxWords) groups.push(ws.slice(k, k + maxWords).join(' '));\n    const total = groups.reduce((a, g) => a + g.length, 0) || 1;\n    const span = Math.max(0.3, l.e - l.s);\n    let tt = l.s;\n    for (const g of groups) { const d = span * g.length / total; cues.push({ s: tt, e: tt + d, t: g }); tt += d; }\n  });\n}\ncues = cues.filter(q => q.s < D).map(q => ({ s: Math.max(0, q.s), e: Math.min(D, Math.max(q.e, q.s + 0.25)), t: q.t.toUpperCase().replace(/[{}\\\\]/g, '') }));\nconst pad = (n, w) => String(n).padStart(w, '0');\nconst ts = x => { const ms = Math.round(x * 1000); return pad(Math.floor(ms / 3600000), 2) + ':' + pad(Math.floor(ms % 3600000 / 60000), 2) + ':' + pad(Math.floor(ms % 60000 / 1000), 2) + ',' + pad(ms % 1000, 3); };\nconst srt = cues.map((q, i) => (i + 1) + '\\n' + ts(q.s) + ' --> ' + ts(q.e) + '\\n' + q.t + '\\n').join('\\n');\nconst fileKey = c.clipId + '.srt';\n\nconst inputs = { in_video: c.videoUrl, in_srt: p.srtBaseUrl + '/' + fileKey };\nlet cmd = '-ss ' + c.start.toFixed(2) + ' -t ' + D + ' -i {{in_video}} ';\nlet next = 1;\nif (brainrot) {\n  inputs.in_bg = p.brainrotVideoUrl;\n  const off = Math.floor(Math.random() * (p.brainrotRandomOffset + 1));\n  cmd += '-stream_loop -1 -ss ' + off + ' -i {{in_bg}} ';\n  next = 2;\n}\nconst sfx = c.sfxResolved || [];\nsfx.forEach((x, k) => { inputs['in_sfx' + (k + 1)] = x.url; cmd += '-i {{in_sfx' + (k + 1) + '}} '; });\nlet style = p.subtitleStyle;\nif (brainrot) style = style.replace(/Alignment=\\d+/, 'Alignment=5').replace(/MarginV=\\d+/, 'MarginV=0');\nconst sub = \"subtitles={{in_srt}}:force_style='\" + style + \"'\";\nlet fc = brainrot\n  ? '[0:v]scale=720:640:force_original_aspect_ratio=increase,crop=720:640,setsar=1[top];[1:v]scale=720:640:force_original_aspect_ratio=increase,crop=720:640,setsar=1[bot];[top][bot]vstack=inputs=2,' + sub + '[v]'\n  : '[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,' + sub + '[v]';\nlet maps;\nif (sfx.length) {\n  const chains = sfx.map((x, k) => '[' + (next + k) + ':a]adelay=delays=' + Math.round(x.at * 1000) + ':all=1,volume=' + p.sfxVolume + '[s' + k + ']');\n  fc += ';' + chains.join(';') + ';[0:a]' + sfx.map((x, k) => '[s' + k + ']').join('') + 'amix=inputs=' + (sfx.length + 1) + ':duration=first:dropout_transition=0:normalize=0[a]';\n  maps = '-map \"[v]\" -map \"[a]\" ';\n} else {\n  maps = '-map \"[v]\" -map 0:a? ';\n}\ncmd += '-filter_complex \"' + fc + '\" ' + maps + '-t ' + D + ' -r 30 -c:v libx264 -preset veryfast -crf 23 -maxrate 3M -bufsize 6M -pix_fmt yuv420p -c:a aac -b:a 128k -ar 44100 -movflags +faststart {{out_1}}';\n\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst mmss = x => Math.floor(x / 60) + ':' + pad(Math.floor(x % 60), 2);\nlet caption = '🔥 <b>Clip ' + c.index + '/' + c.total + ' · Viral score ' + c.score + '/100</b>\\n<b>' + esc(c.title) + '</b>\\n\\n' + esc(c.caption) + '\\n' + esc(c.hashtags.join(' '))\n  + '\\n\\n🎵 Trending sound tip: ' + esc(c.sound_suggestion)\n  + '\\n⏱ Uit de video: ' + mmss(c.start) + ' – ' + mmss(c.end)\n  + (c.brainrotWanted && !brainrot ? '\\n⚠️ Brainrot-video niet ingesteld, normale clip gemaakt.' : '')\n  + (p.language !== 'original' && !translated ? '\\n⚠️ Vertalen lukte niet, ondertitels in originele taal.' : '');\nif (caption.length > 1020) caption = caption.slice(0, 1020);\n\nreturn [{ json: {\n  clipId: c.clipId, index: c.index, title: c.title, score: c.score, chatId: c.chatId,\n  sourceUrl: c.sourceUrl, language: c.language, brainrot,\n  fileKey, srt, caption,\n  input_files: inputs,\n  output_files: { out_1: c.clipId + '.mp4' },\n  ffmpeg_command: cmd,\n  max_seconds: p.rendiMaxSeconds,\n  vcpu_count: p.rendiVcpu\n} }];"}},{"id":"3ee2aaed-e789-4888-aaea-6877ec8d6ede","name":"Loop Over Clips","type":"n8n-nodes-base.splitInBatches","typeVersion":3,"position":[3968,272],"parameters":{"batchSize":1,"options":{}}},{"id":"e9c775f4-3d2b-4337-b3c6-49d15ab037ec","name":"Send No Viral Clips","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[3296,464],"parameters":{"resource":"message","operation":"sendMessage","chatId":"={{ $('Parse Start Command').first().json.chatId }}","text":"=😕 Geen enkel moment haalde {{ $json.minScore }}/100 (beste score: {{ $json.bestScore }}, {{ $json.candidates }} kandidaten bekeken).\n\nProbeer een andere video, of verlaag de lat met bv. <code>score=60</code> achter je link.","additionalFields":{"appendAttribution":false,"parse_mode":"HTML"}},"webhookId":"e6d17689-5da6-41f2-bfaf-ebecf87c4d7f"},{"id":"588dd7b9-7595-4a4a-b08a-a134e1697e1b","name":"Send Download Failed","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[2512,672],"parameters":{"resource":"message","operation":"sendMessage","chatId":"={{ $('Parse Start Command').first().json.chatId }}","text":"=❌ Ik kon de video niet verwerken.\nFout: {{ $json.error_message }}\n\nTip: gebruik een directe downloadlink (Dropbox werkt het best) of een kortere video (max ongeveer 45 min op het gratis Rendi-plan).","additionalFields":{"appendAttribution":false}},"webhookId":"a5af8a53-94dc-4e21-90f8-a079a366011e"},{"id":"6551e63a-b88f-4edd-ae75-baa3cea289ba","name":"Save Subtitle File","type":"n8n-nodes-base.dataTable","typeVersion":1.1,"position":[5040,320],"parameters":{"resource":"row","operation":"insert","dataTableId":{"__rl":true,"mode":"id","value":"yZykmepW18N411g5","cachedResultName":"ai_clipper_subtitles"},"columns":{"mappingMode":"defineBelow","value":{"fileKey":"={{ $json.fileKey }}","content":"={{ $json.srt }}"},"matchingColumns":[],"schema":[{"id":"fileKey","displayName":"fileKey","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"content","displayName":"content","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true}]},"options":{}}},{"id":"236d9de2-feb8-4555-9d21-c64dd6042086","name":"Track Clip Rendering","type":"n8n-nodes-base.dataTable","typeVersion":1.1,"position":[5264,320],"parameters":{"resource":"row","operation":"upsert","dataTableId":{"__rl":true,"mode":"id","value":"iUfuG5haLK6KLdJr","cachedResultName":"ai_clipper_clips"},"matchType":"allConditions","filters":{"conditions":[{"keyName":"clip_id","condition":"eq","keyValue":"={{ $('Build Clip Render Job').first().json.clipId }}"}]},"columns":{"mappingMode":"defineBelow","value":{"clip_id":"={{ $('Build Clip Render Job').first().json.clipId }}","title":"={{ $('Build Clip Render Job').first().json.title }}","source_url":"={{ $('Build Clip Render Job').first().json.sourceUrl }}","viral_score":"={{ $('Build Clip Render Job').first().json.score }}","language":"={{ $('Build Clip Render Job').first().json.language }}","brainrot":"={{ $('Build Clip Render Job').first().json.brainrot }}","stage":"rendering","progress":50},"matchingColumns":[],"schema":[{"id":"clip_id","displayName":"clip_id","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"title","displayName":"title","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"source_url","displayName":"source_url","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"viral_score","displayName":"viral_score","required":false,"defaultMatch":false,"display":true,"type":"number","canBeUsedToMatch":true},{"id":"language","displayName":"language","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"brainrot","displayName":"brainrot","required":false,"defaultMatch":false,"display":true,"type":"boolean","canBeUsedToMatch":true},{"id":"stage","displayName":"stage","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"progress","displayName":"progress","required":false,"defaultMatch":false,"display":true,"type":"number","canBeUsedToMatch":true}]},"options":{}},"onError":"continueRegularOutput"},{"id":"e808e4af-a3d2-4bd3-b133-173fa091084e","name":"Render Clip With Rendi","type":"n8n-nodes-base.executeWorkflow","typeVersion":1.4,"position":[5488,320],"parameters":{"source":"database","workflowId":{"__rl":true,"mode":"id","value":"l9hLyzUn4cSEPZ9Z","cachedResultName":"AI Clipper – Rendi FFmpeg uitvoeren"},"mode":"once","workflowInputs":{"mappingMode":"defineBelow","value":{"input_files":"={{ $('Build Clip Render Job').first().json.input_files }}","output_files":"={{ $('Build Clip Render Job').first().json.output_files }}","ffmpeg_command":"={{ $('Build Clip Render Job').first().json.ffmpeg_command }}","max_seconds":"={{ $('Build Clip Render Job').first().json.max_seconds }}","vcpu_count":"={{ $('Build Clip Render Job').first().json.vcpu_count }}"},"matchingColumns":[],"schema":[{"id":"input_files","displayName":"input_files","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"object"},{"id":"output_files","displayName":"output_files","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"object"},{"id":"ffmpeg_command","displayName":"ffmpeg_command","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"string"},{"id":"max_seconds","displayName":"max_seconds","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"number"},{"id":"vcpu_count","displayName":"vcpu_count","required":false,"defaultMatch":false,"display":true,"canBeUsedToMatch":true,"type":"number"}]},"options":{"waitForSubWorkflow":true}}},{"id":"daba5ada-3f2e-4e21-8967-f939cd7d835c","name":"Track Clip Result","type":"n8n-nodes-base.dataTable","typeVersion":1.1,"position":[5712,320],"parameters":{"resource":"row","operation":"upsert","dataTableId":{"__rl":true,"mode":"id","value":"iUfuG5haLK6KLdJr","cachedResultName":"ai_clipper_clips"},"matchType":"allConditions","filters":{"conditions":[{"keyName":"clip_id","condition":"eq","keyValue":"={{ $('Build Clip Render Job').first().json.clipId }}"}]},"columns":{"mappingMode":"defineBelow","value":{"clip_id":"={{ $('Build Clip Render Job').first().json.clipId }}","clip_url":"={{ $('Render Clip With Rendi').first().json.storage_url || '' }}","stage":"={{ $('Render Clip With Rendi').first().json.status === 'SUCCESS' ? 'done' : 'failed' }}","progress":100,"status":"={{ $('Render Clip With Rendi').first().json.status === 'SUCCESS' ? 'awaiting_approval' : 'failed' }}","error":"={{ $('Render Clip With Rendi').first().json.error_message || '' }}"},"matchingColumns":[],"schema":[{"id":"clip_id","displayName":"clip_id","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"clip_url","displayName":"clip_url","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"stage","displayName":"stage","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"progress","displayName":"progress","required":false,"defaultMatch":false,"display":true,"type":"number","canBeUsedToMatch":true},{"id":"status","displayName":"status","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true},{"id":"error","displayName":"error","required":false,"defaultMatch":false,"display":true,"type":"string","canBeUsedToMatch":true}]},"options":{}},"onError":"continueRegularOutput"},{"id":"0407b81a-8cf7-4d50-bd1a-1e8bee63627b","name":"Clip Rendered?","type":"n8n-nodes-base.if","typeVersion":2.2,"position":[5520,192],"parameters":{"conditions":{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"loose"},"conditions":[{"leftValue":"={{ $('Render Clip With Rendi').first().json.status }}","operator":{"type":"string","operation":"equals"},"rightValue":"SUCCESS"}],"combinator":"and"},"options":{}}},{"id":"180cefc8-f08b-4742-bfc1-9b8b3fed45a6","name":"Download Finished Clip","type":"n8n-nodes-base.httpRequest","typeVersion":4.5,"position":[5744,96],"parameters":{"method":"GET","url":"={{ $('Render Clip With Rendi').first().json.storage_url }}","options":{"response":{"response":{"responseFormat":"file","outputPropertyName":"data"}},"timeout":120000}},"retryOnFail":true,"maxTries":3,"waitBetweenTries":5000},{"id":"3e2eb561-fd3f-482b-93d8-d952620830a7","name":"Send Clip To Telegram","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[5968,240],"parameters":{"resource":"message","operation":"sendVideo","chatId":"={{ $('Build Clip Render Job').first().json.chatId }}","binaryData":true,"binaryPropertyName":"data","additionalFields":{"caption":"={{ $('Build Clip Render Job').first().json.caption }}","parse_mode":"HTML","fileName":"={{ $('Build Clip Render Job').first().json.clipId }}.mp4","width":720,"height":1280}},"retryOnFail":true,"maxTries":2,"waitBetweenTries":5000,"onError":"continueRegularOutput","webhookId":"1bd3fd99-fd95-4683-89d8-420e4f828679"},{"id":"90db07fd-1ee2-40f2-8b31-4c81e59b9364","name":"Send Clip Failed","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[5744,288],"parameters":{"resource":"message","operation":"sendMessage","chatId":"={{ $('Build Clip Render Job').first().json.chatId }}","text":"=⚠️ Clip {{ $('Build Clip Render Job').first().json.index }} ({{ $('Build Clip Render Job').first().json.title }}) is mislukt bij het renderen.\nFout: {{ $('Render Clip With Rendi').first().json.error_message }}\nIk ga door met de volgende.","additionalFields":{"appendAttribution":false}},"onError":"continueRegularOutput","webhookId":"f5a4c524-1919-4a25-904e-7501645dfdf7"},{"id":"e268c0eb-5fdf-40b4-ae6d-3da8526534d1","name":"Serve Subtitle File","type":"n8n-nodes-base.webhook","typeVersion":2.2,"position":[0,784],"parameters":{"httpMethod":"GET","path":"ai-clipper-srt/:fileKey","authentication":"none","responseMode":"responseNode","options":{}},"webhookId":"5f0c8a3e-2b7d-4e61-9a4f-c1d2e3f4a5b6"},{"id":"e85eed53-f195-4b9d-847d-3948cf2ac07e","name":"Look Up Subtitle File","type":"n8n-nodes-base.dataTable","typeVersion":1.1,"position":[224,784],"parameters":{"resource":"row","operation":"get","dataTableId":{"__rl":true,"mode":"id","value":"yZykmepW18N411g5","cachedResultName":"ai_clipper_subtitles"},"matchType":"allConditions","filters":{"conditions":[{"keyName":"fileKey","condition":"eq","keyValue":"={{ $json.params.fileKey }}"}]},"returnAll":false,"limit":1},"alwaysOutputData":true},{"id":"36b8a9a0-080c-40f0-8ca5-6bc74c6cdf1e","name":"Return SRT","type":"n8n-nodes-base.respondToWebhook","typeVersion":1.5,"position":[448,784],"parameters":{"respondWith":"text","responseBody":"={{ $json.content || \"\" }}","options":{"responseCode":"={{ $json.content ? 200 : 404 }}","responseHeaders":{"entries":[{"name":"Content-Type","value":"application/x-subrip; charset=utf-8"}]},"enableStreaming":false}}},{"id":"57a8ef55-9dc8-49fa-b447-ebf2451afbcb","name":"On Workflow Error","type":"n8n-nodes-base.errorTrigger","typeVersion":1,"position":[0,1008],"parameters":{}},{"id":"5a041701-b25c-44e0-92ff-823bcb95dda6","name":"Send Error Alert","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[224,1008],"parameters":{"resource":"message","operation":"sendMessage","chatId":"<__PLACEHOLDER_VALUE__Jouw Telegram chat-ID (stuur \"start\" naar je bot, hij antwoordt met je chat-ID)__>","text":"=❌ AI Clipper is gestopt bij stap \"{{ $json.execution.lastNodeExecuted }}\".\nFout: {{ $json.execution.error.message }}","additionalFields":{"appendAttribution":false}},"webhookId":"6c98aad5-e815-4d27-ae6a-985f93f4c803"},{"id":"a804a297-f131-4b07-a0c8-7acb11feeb99","name":"Sticky Note a2cf8fa8","type":"n8n-nodes-base.stickyNote","typeVersion":1,"position":[192,368],"parameters":{"content":"## 🎬 AI Clipper (Telegram)\nStuur je bot: `start [link] [taal] [brainrot] [aantal] [score=70]`\nVoorbeeld: `start https://youtu.be/abc nl brainrot 3`\n\n**Flow:** link lezen → (YouTube via Apify) → audio eruit (Rendi) → transcriptie (Groq Whisper) → Gemini kiest virale momenten + score → alleen ≥ 70 → CC0 soundeffects (Freesound) → per clip: ondertitels (vertaald indien gekozen), 9:16 of brainrot split-screen, renderen (Rendi) → clip naar Telegram.\n\n**Instellingen:** pas alles aan in de node **Clipper Settings** (min score, aantal clips, clipduur, brainrot-video-URL, ondertitelstijl).","color":4,"width":384,"height":224}},{"id":"68fe80fe-fb0d-479b-aaad-26cce7478133","name":"Sticky Note 478bbe2d","type":"n8n-nodes-base.stickyNote","typeVersion":1,"position":[-32,688],"parameters":{"content":"## Ondertitel-bestanden\nRendi haalt het .srt-bestand van elke clip hier op. Dit werkt alleen als de workflow **gepubliceerd** is. Controleer dat `srtBaseUrl` in **Clipper Settings** gelijk is aan de Production URL van **Serve Subtitle File** (zonder `/:fileKey`).","color":6,"width":608,"height":224}},{"id":"4a795c04-5121-43b8-aa9f-b698f90434ab","name":"Sticky Note 23a506e2","type":"n8n-nodes-base.stickyNote","typeVersion":1,"position":[-32,912],"parameters":{"content":"## Foutmeldingen\nVul je eigen Telegram chat-ID in bij **Send Error Alert**. Dan krijg je een bericht als er iets misgaat.","color":3,"width":384,"height":224}}],"connections":{"Telegram Message":{"main":[[{"node":"Clipper Settings","type":"main","index":0}]]},"Clipper Settings":{"main":[[{"node":"Parse Start Command","type":"main","index":0}]]},"Parse Start Command":{"main":[[{"node":"Only Start Commands","type":"main","index":0}]]},"Only Start Commands":{"main":[[{"node":"Has Video Link?","type":"main","index":0}]]},"Has Video Link?":{"main":[[{"node":"Send Started Message","type":"main","index":0}],[{"node":"Send Usage Help","type":"main","index":0}]]},"Send Started Message":{"main":[[{"node":"Is YouTube Link?","type":"main","index":0}]]},"Is YouTube Link?":{"main":[[{"node":"Download YouTube Via Apify","type":"main","index":0}],[{"node":"Build Audio Extract Job","type":"main","index":0}]]},"Download YouTube Via Apify":{"main":[[{"node":"Build Audio Extract Job","type":"main","index":0}]]},"Build Audio Extract Job":{"main":[[{"node":"Extract Audio With Rendi","type":"main","index":0}]]},"Extract Audio With Rendi":{"main":[[{"node":"Audio Extracted?","type":"main","index":0}]]},"Audio Extracted?":{"main":[[{"node":"Transcribe With Groq Whisper","type":"main","index":0}],[{"node":"Send Download Failed","type":"main","index":0}]]},"Transcribe With Groq Whisper":{"main":[[{"node":"Prepare Transcript For AI","type":"main","index":0}]]},"Prepare Transcript For AI":{"main":[[{"node":"Find Viral Moments With Gemini","type":"main","index":0}]]},"Find Viral Moments With Gemini":{"main":[[{"node":"Select Clips Above Score","type":"main","index":0}]]},"Select Clips Above Score":{"main":[[{"node":"Any Clip Above Score?","type":"main","index":0}]]},"Any Clip Above Score?":{"main":[[{"node":"List Sound Effects To Fetch","type":"main","index":0}],[{"node":"Send No Viral Clips","type":"main","index":0}]]},"List Sound Effects To Fetch":{"main":[[{"node":"Search CC0 Sound On Freesound","type":"main","index":0}]]},"Search CC0 Sound On Freesound":{"main":[[{"node":"Prepare Clip Jobs","type":"main","index":0}]]},"Prepare Clip Jobs":{"main":[[{"node":"Loop Over Clips","type":"main","index":0}]]},"Translate Subtitles?":{"main":[[{"node":"Translate Subtitles With Gemini","type":"main","index":0}],[{"node":"Build Clip Render Job","type":"main","index":0}]]},"Translate Subtitles With Gemini":{"main":[[{"node":"Build Clip Render Job","type":"main","index":0}]]},"Build Clip Render Job":{"main":[[{"node":"Save Subtitle File","type":"main","index":0}]]},"Loop Over Clips":{"main":[[{"node":"Send All Done","type":"main","index":0}],[{"node":"Translate Subtitles?","type":"main","index":0}]]},"Save Subtitle File":{"main":[[{"node":"Track Clip Rendering","type":"main","index":0}]]},"Track Clip Rendering":{"main":[[{"node":"Render Clip With Rendi","type":"main","index":0}]]},"Render Clip With Rendi":{"main":[[{"node":"Track Clip Result","type":"main","index":0}]]},"Track Clip Result":{"main":[[{"node":"Clip Rendered?","type":"main","index":0}]]},"Clip Rendered?":{"main":[[{"node":"Download Finished Clip","type":"main","index":0}],[{"node":"Send Clip Failed","type":"main","index":0}]]},"Download Finished Clip":{"main":[[{"node":"Send Clip To Telegram","type":"main","index":0}]]},"Send Clip To Telegram":{"main":[[{"node":"Loop Over Clips","type":"main","index":0}]]},"Send Clip Failed":{"main":[[{"node":"Loop Over Clips","type":"main","index":0}]]},"Serve Subtitle File":{"main":[[{"node":"Look Up Subtitle File","type":"main","index":0}]]},"Look Up Subtitle File":{"main":[[{"node":"Return SRT","type":"main","index":0}]]},"On Workflow Error":{"main":[[{"node":"Send Error Alert","type":"main","index":0}]]}},"settings":{"executionOrder":"v1"}}
+{
+  "name": "AI Clipper – Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "e03eaffb-e1ab-45d0-b90a-c3b7151faeda",
+      "name": "Telegram Message",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        464
+      ],
+      "webhookId": "ff757192-a0e3-4897-a468-d20bc40289fe"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "minViralScore",
+              "type": "number",
+              "value": 70
+            },
+            {
+              "id": "s2",
+              "name": "maxClips",
+              "type": "number",
+              "value": 5
+            },
+            {
+              "id": "s3",
+              "name": "minClipSeconds",
+              "type": "number",
+              "value": 20
+            },
+            {
+              "id": "s4",
+              "name": "maxClipSeconds",
+              "type": "number",
+              "value": 55
+            },
+            {
+              "id": "s5",
+              "name": "brainrotVideoUrl",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "s6",
+              "name": "brainrotRandomOffset",
+              "type": "number",
+              "value": 20
+            },
+            {
+              "id": "s7",
+              "name": "srtBaseUrl",
+              "type": "string",
+              "value": "https://hibachi.app.n8n.cloud/webhook/5f0c8a3e-2b7d-4e61-9a4f-c1d2e3f4a5b6/ai-clipper-srt"
+            },
+            {
+              "id": "s8",
+              "name": "subtitleStyle",
+              "type": "string",
+              "value": "Fontname=Arial,Fontsize=17,Bold=1,PrimaryColour=&H0000FFFF,OutlineColour=&H00000000,BackColour=&H80000000,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=75"
+            },
+            {
+              "id": "s9",
+              "name": "sfxVolume",
+              "type": "number",
+              "value": 0.6
+            },
+            {
+              "id": "s10",
+              "name": "rendiMaxSeconds",
+              "type": "number",
+              "value": 60
+            },
+            {
+              "id": "s11",
+              "name": "rendiVcpu",
+              "type": "number",
+              "value": 4
+            },
+            {
+              "id": "s12",
+              "name": "allowedChatIds",
+              "type": "string",
+              "value": "JOUW_TELEGRAM_CHAT_ID,CHAT_ID_VRIEND"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a5f078eb-30c7-4c0b-9c6b-f7453338cf6a",
+      "name": "Clipper Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst msg = j.message || {};\nconst text = String(msg.text || msg.caption || '').trim();\nconst chatId = msg.chat ? msg.chat.id : null;\nconst parts = text.split(/\\s+/).filter(Boolean);\nconst lower = parts.map(p => p.toLowerCase());\nconst isStart = lower[0] === 'start' || lower[0] === '/start';\nlet url = parts.find(p => /^https?:\\/\\//i.test(p)) || '';\n\nconst isYouTube = /(youtube\\.com|youtu\\.be)/i.test(url);\nif (/dropbox\\.com/i.test(url)) {\n  url = url.replace(/([?&])dl=0/, '$1dl=1');\n  if (!/[?&]dl=1/.test(url)) url += (url.includes('?') ? '&' : '?') + 'dl=1';\n}\nconst drive = url.match(/drive\\.google\\.com\\/file\\/d\\/([^/?]+)/i) || url.match(/drive\\.google\\.com\\/open\\?id=([^&]+)/i);\nif (drive) url = 'https://drive.usercontent.google.com/download?id=' + drive[1] + '&export=download&confirm=t';\n\nconst langs = { nl: 'Dutch', en: 'English', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', tr: 'Turkish', ar: 'Arabic', pl: 'Polish', ru: 'Russian', ro: 'Romanian', id: 'Indonesian', hi: 'Hindi', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', sr: 'Serbian', uk: 'Ukrainian', so: 'Somali' };\nlet language = 'original';\nlet maxClips = Number(j.maxClips) || 5;\nlet minScore = Number(j.minViralScore) || 70;\nlet brainrot = false;\nlet minLen = Number(j.minClipSeconds) || 20;\nlet maxLen = Number(j.maxClipSeconds) || 55;\nfor (const p of lower.slice(1)) {\n  if (/^https?:/.test(p)) continue;\n  if (p === 'brainrot' || p === 'brain-rot' || p === 'br') { brainrot = true; continue; }\n  const lm = p.match(/^(?:taal|lang)=(.+)$/);\n  const code = lm ? lm[1] : p;\n  if (langs[code]) { language = langs[code]; continue; }\n  if (lm) { language = lm[1]; continue; }\n  const lenM = p.match(/^(?:lengte|len|duur)=(\\d{1,3})(?:-(\\d{1,3}))?s?$/) || p.match(/^(\\d{1,3})-(\\d{1,3})s$/);\n  if (lenM) {\n    let a = Number(lenM[1]), b = lenM[2] ? Number(lenM[2]) : Number(lenM[1]);\n    if (!lenM[2]) { a = Math.max(5, Math.round(b * 0.7)); }\n    if (a > b) { const t = a; a = b; b = t; }\n    minLen = Math.max(5, Math.min(58, a));\n    maxLen = Math.max(minLen + 2, Math.min(58, b));\n    continue;\n  }\n  const sm = p.match(/^score=(\\d+)$/);\n  if (sm) { minScore = Math.max(0, Math.min(100, Number(sm[1]))); continue; }\n  const cm = p.match(/^(?:clips=)?(\\d{1,2})(?:clips?)?$/);\n  if (cm) { maxClips = Math.max(1, Math.min(10, Number(cm[1]))); continue; }\n}\nconst brainrotReady = brainrot && !!j.brainrotVideoUrl;\nreturn [{ json: {\n  isStart, hasUrl: !!url, chatId, url, isYouTube, language, brainrot, brainrotReady,\n  mode: brainrotReady ? 'brainrot' : 'normal',\n  maxClips, minScore,\n  minClipSeconds: minLen,\n  maxClipSeconds: maxLen,\n  brainrotVideoUrl: j.brainrotVideoUrl || '',\n  brainrotRandomOffset: Number(j.brainrotRandomOffset) || 0,\n  srtBaseUrl: String(j.srtBaseUrl || '').replace(/\\/$/, ''),\n  subtitleStyle: j.subtitleStyle,\n  sfxVolume: Number(j.sfxVolume) || 0.6,\n  rendiMaxSeconds: Number(j.rendiMaxSeconds) || 60,\n  rendiVcpu: Number(j.rendiVcpu) || 4,\n  jobId: String($execution.id)\n} }];\n"
+      },
+      "id": "7338c4ce-1715-48ae-b6ca-f3c2f1c30158",
+      "name": "Parse Start Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        464
+      ],
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "72fa88d6-a94c-4458-8b60-95693cde5f2e",
+              "leftValue": "={{ $json.isStart }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "allowed-chat",
+              "leftValue": "={{ String($('Clipper Settings').first().json.allowedChatIds || '').split(',').map(s => s.trim()).filter(Boolean).includes(String($json.chatId)) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3e00447f-b3d5-40d0-a226-3a514235262d",
+      "name": "Only Start Commands",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasUrl }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": "",
+              "id": "8dd45586-e00f-47e3-9d3e-4d2ea1fb44d3"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "14762405-1ea1-47d8-82c3-230688053674",
+      "name": "Has Video Link?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "=🎬 Bezig met je video!\nTaal ondertitels: {{ $json.language === \"original\" ? \"origineel\" : $json.language }}\nModus: {{ $json.mode }}{{ $json.brainrot && !$json.brainrotReady ? \" (brainrot-video nog niet ingesteld, ik maak normale clips)\" : \"\" }}\nMinimale viral score: {{ $json.minScore }}/100, max {{ $json.maxClips }} clips.\n\nDit duurt meestal 3 tot 10 minuten. Je krijgt elke clip hier zodra hij klaar is.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "876c0770-dc78-4876-9c20-b2fbec50628b",
+      "name": "Send Started Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        336
+      ],
+      "webhookId": "587a8208-026c-46a3-8fc1-06b912dab050"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Parse Start Command').first().json.isYouTube }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "61819259-e42f-4f48-9bee-0d2af9094c6f",
+      "name": "Is YouTube Link?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/johnvc~youtube-download-api/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeout",
+              "value": "290"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ videoUrls: [$('Parse Start Command').first().json.url], format: 'video', quality: '720p', videoCodec: 'h264', maxMinutes: 120 }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "5c4197bd-29af-416d-b03f-49a0ee734acd",
+      "name": "Download YouTube Via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Parse Start Command').first().json;\nlet videoUrl = p.url;\nif (p.isYouTube) {\n  const items = $input.all().map(i => i.json);\n  const hit = items.find(x => x && x.fileUrl);\n  if (!hit) throw new Error('YouTube-download via Apify mislukt: ' + JSON.stringify(items[0] || {}).slice(0, 300));\n  videoUrl = hit.fileUrl;\n}\nreturn [{ json: {\n  videoUrl,\n  input_files: { in_1: videoUrl },\n  output_files: { out_1: 'audio.mp3' },\n  ffmpeg_command: '-i {{in_1}} -vn -ac 1 -ar 16000 -b:a 32k {{out_1}}',\n  max_seconds: p.rendiMaxSeconds,\n  vcpu_count: p.rendiVcpu\n} }];"
+      },
+      "id": "31cd2ce3-80b0-4608-a8d7-fbd339cb60e6",
+      "name": "Build Audio Extract Job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "=👋 <b>AI Clipper</b>\n\nStuur: <code>start [videolink] [taal] [brainrot] [aantal] [lengte=15-30]</code>\n\nVoorbeelden:\n<code>start https://youtu.be/abc123</code>\n<code>start https://www.dropbox.com/s/xyz/podcast.mp4 nl</code>\n<code>start https://youtu.be/abc123 en brainrot 3</code>\n<code>start https://youtu.be/abc123 score=80</code>\n<code>start https://youtu.be/abc123 lengte=15-30</code>\n\nTalen: nl, en, de, fr, es, it, pt, tr, ar, pl, ... (of taal=Swahili). Zonder taal blijven de ondertitels in de originele taal.\nLengte in seconden (max 58). Zonder lengte: 20 tot 55 seconden.\n\nJe chat-ID is <code>{{ $json.chatId }}</code>",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "a70a9852-6027-4685-ba66-4cca0f7966b7",
+      "name": "Send Usage Help",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        496
+      ],
+      "webhookId": "94ec9539-e97d-4e30-a2c2-fef2e0963f84"
+    },
+    {
+      "parameters": {
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "AI Clipper – Rendi FFmpeg uitvoeren",
+          "mode": "id",
+          "value": "l9hLyzUn4cSEPZ9Z"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "input_files",
+              "id": "input_files",
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "output_files",
+              "id": "output_files",
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "ffmpeg_command",
+              "id": "ffmpeg_command",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "max_seconds",
+              "id": "max_seconds",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "vcpu_count",
+              "id": "vcpu_count",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "ffmpeg_command": "={{ $json.ffmpeg_command }}",
+            "input_files": "={{ $json.input_files }}",
+            "max_seconds": "={{ $json.max_seconds }}",
+            "output_files": "={{ $json.output_files }}",
+            "vcpu_count": "={{ $json.vcpu_count }}"
+          }
+        }
+      },
+      "id": "6bc391c9-577e-48c4-b9ad-7feee7614021",
+      "name": "Extract Audio With Rendi",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2064,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "SUCCESS"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c103654d-407b-4f20-9b10-6fed2c03932a",
+      "name": "Audio Extracted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2288,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3-turbo"
+            },
+            {
+              "name": "url",
+              "value": "={{ $json.storage_url }}"
+            },
+            {
+              "name": "response_format",
+              "value": "verbose_json"
+            },
+            {
+              "name": "timestamp_granularities[]",
+              "value": "word"
+            },
+            {
+              "name": "timestamp_granularities[]",
+              "value": "segment"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "3f256ec4-ff25-4262-a6aa-699985ac60e9",
+      "name": "Transcribe With Groq Whisper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2512,
+        480
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst p = $('Parse Start Command').first().json;\nconst r1 = x => Math.round(Number(x) * 100) / 100;\nconst segments = (r.segments || []).map(s => ({ start: r1(s.start), end: r1(s.end), text: String(s.text || '').trim() })).filter(s => s.text);\nconst words = (r.words || []).map(w => ({ w: String(w.word || '').trim(), s: r1(w.start), e: r1(w.end) })).filter(w => w.w);\nlet transcript = segments.map(s => '[' + s.start.toFixed(1) + '-' + s.end.toFixed(1) + '] ' + s.text).join('\\n');\nif (transcript.length > 600000) transcript = transcript.slice(0, 600000);\nconst duration = Number(r.duration) || (segments.length ? segments[segments.length - 1].end : 0);\nconst outLang = p.language === 'original' ? 'the original spoken language of the video' : p.language;\nconst modeHint = p.mode === 'brainrot'\n  ? 'BRAINROT MODE: prefer chaotic, absurd, funny, high-energy moments with fast pacing. Use 2 or 3 sound effects per clip.'\n  : 'Normal mode: prefer insightful, emotional, controversial or funny moments that work without context. Use 0 to 3 sound effects per clip, only where they add punch.';\nreturn [{ json: { transcript, segments, words, duration, sourceLanguage: r.language || 'unknown', outLang, modeHint,\n  candidateCount: Math.min(20, p.maxClips * 3), minS: p.minClipSeconds, maxS: p.maxClipSeconds } }];"
+      },
+      "id": "84c3e023-fea9-41a1-9b58-63c4f6ced8e4",
+      "name": "Prepare Transcript For AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2736,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a world-class short-form video editor (TikTok, Instagram Reels, YouTube Shorts) working like Opus Clip. Find the most viral, standalone moments in the timestamped transcript below.\n\nRules:\n- Return up to {{ $json.candidateCount }} candidate clips. Each clip is {{ $json.minS }} to {{ $json.maxS }} seconds long. Use exact start and end times from the transcript timestamps.\n- A clip must open with a strong hook in the first 2 seconds (bold claim, question, emotion, conflict, surprise) and end on a complete thought or punchline.\n- Clips must not overlap.\n- Score every clip honestly from 0 to 100 for viral potential: hook strength, emotion, curiosity gap, shareability, standalone clarity and rewatch value. Be strict: only truly exceptional moments get 70 or more.\n- Write title, hook, caption and hashtags in {{ $json.outLang }}. Caption max 150 characters, 3 to 6 hashtags.\n- sound_suggestion: describe the kind of currently trending TikTok/Reels sound that fits this clip (mood, genre, tempo, trend style). The creator adds it in the app.\n- sfx: sound effect cues with \"at\" in seconds relative to the clip start and \"type\" exactly one of: whoosh, pop, boom, ding, laugh, scratch. Place them on punchlines, reveals and topic switches.\n- {{ $json.modeHint }}\n\nReturn ONLY valid JSON in this exact shape:\n{\"clips\":[{\"start\":12.3,\"end\":48.9,\"title\":\"...\",\"hook\":\"...\",\"viral_score\":86,\"score_reason\":\"...\",\"caption\":\"...\",\"hashtags\":[\"#tag\"],\"sound_suggestion\":\"...\",\"sfx\":[{\"at\":2.1,\"type\":\"whoosh\"}]}]}\n\nTRANSCRIPT (timestamps in seconds, total {{ Math.round($json.duration) }} s):\n{{ $json.transcript }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {
+          "maxOutputTokens": 8192,
+          "temperature": 0.6
+        }
+      },
+      "id": "032b93f1-1ba0-4b6f-9fde-adff4c96c465",
+      "name": "Find Viral Moments With Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2592,
+        480
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Parse Start Command').first().json;\nconst t = $('Prepare Transcript For AI').first().json;\nconst raw = $input.first().json;\nfunction extractText(o) {\n  if (!o) return '';\n  if (typeof o === 'string') return o;\n  if (o.content && Array.isArray(o.content.parts)) return o.content.parts.map(x => x.text || '').join('');\n  if (typeof o.text === 'string') return o.text;\n  if (typeof o.output === 'string') return o.output;\n  if (typeof o.message === 'object') return extractText(o.message);\n  return JSON.stringify(o);\n}\nlet data = null;\nif (raw && Array.isArray(raw.clips)) data = raw;\nif (!data) {\n  let txt = extractText(raw).replace(/```json|```/g, '').trim();\n  try { data = JSON.parse(txt); } catch (e) {\n    const m = txt.match(/\\{[\\s\\S]*\\}/);\n    try { data = m ? JSON.parse(m[0]) : null; } catch (e2) { data = null; }\n  }\n}\nconst all = (data && Array.isArray(data.clips)) ? data.clips : [];\nconst segs = t.segments || [];\nconst words = t.words || [];\nconst dur = Number(t.duration) || 1e9;\nconst SFX = { whoosh: 1, pop: 1, boom: 1, ding: 1, laugh: 1, scratch: 1 };\nfunction snap(x, key) {\n  let best = x, bd = 2.5;\n  for (const s of segs) { const d = Math.abs(s[key] - x); if (d < bd) { bd = d; best = s[key]; } }\n  return best;\n}\nlet cands = all.map(c => {\n  let start = Math.max(0, Number(c.start) || 0);\n  let end = Number(c.end) || start + 30;\n  start = snap(start, 'start');\n  end = snap(end, 'end');\n  if (end - start > p.maxClipSeconds) end = start + p.maxClipSeconds;\n  if (end - start < p.minClipSeconds) end = Math.min(dur, start + p.minClipSeconds);\n  return {\n    start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100,\n    title: String(c.title || 'Clip'), hook: String(c.hook || ''),\n    score: Math.round(Number(c.viral_score) || 0), score_reason: String(c.score_reason || ''),\n    caption: String(c.caption || ''),\n    hashtags: Array.isArray(c.hashtags) ? c.hashtags.map(String) : String(c.hashtags || '').split(/\\s+/).filter(Boolean),\n    sound_suggestion: String(c.sound_suggestion || ''),\n    sfx: Array.isArray(c.sfx) ? c.sfx : []\n  };\n}).filter(c => c.end - c.start >= 5);\nconst bestScore = cands.reduce((m, c) => Math.max(m, c.score), 0);\ncands = cands.filter(c => c.score >= p.minScore).sort((a, b) => b.score - a.score);\nconst chosen = [];\nfor (const c of cands) {\n  if (chosen.some(o => c.start < o.end && c.end > o.start)) continue;\n  chosen.push(c);\n  if (chosen.length >= p.maxClips) break;\n}\nchosen.forEach((c, i) => {\n  const len = c.end - c.start;\n  c.index = i + 1;\n  c.duration = Math.round(len * 100) / 100;\n  c.words = words.filter(w => w.s >= c.start - 0.05 && w.e <= c.end + 0.05).map(w => ({ w: w.w, s: Math.round((w.s - c.start) * 100) / 100, e: Math.round((w.e - c.start) * 100) / 100 }));\n  c.lines = segs.filter(s => s.end > c.start && s.start < c.end).map(s => ({ text: s.text, s: Math.max(0, Math.round((s.start - c.start) * 100) / 100), e: Math.min(len, Math.round((s.end - c.start) * 100) / 100) }));\n  c.sfx = c.sfx.map(x => ({ at: Number(x.at), type: String(x.type || '').toLowerCase() })).filter(x => SFX[x.type] && x.at >= 0 && x.at < len - 0.3).slice(0, 3);\n});\nconst sfxTypes = Array.from(new Set(chosen.flatMap(c => c.sfx.map(x => x.type))));\nreturn [{ json: { count: chosen.length, candidates: all.length, bestScore, minScore: p.minScore, clips: chosen, sfxTypes } }];"
+      },
+      "id": "4a1b11d3-a4ac-417e-8db9-ea4a4f0259e7",
+      "name": "Select Clips Above Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2944,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.count }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9677b0c6-9dd9-48ea-81e0-a29840d57004",
+      "name": "Any Clip Above Score?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3072,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const sel = $input.first().json;\nconst terms = { whoosh: 'whoosh', pop: 'pop', boom: 'boom impact', ding: 'ding', laugh: 'crowd laugh', scratch: 'record scratch' };\nconst types = sel.sfxTypes && sel.sfxTypes.length ? sel.sfxTypes : ['whoosh'];\nreturn types.map(t => ({ json: { type: t, query: terms[t] || t } }));"
+      },
+      "id": "f46699fa-dacc-473b-8e7b-6d9ee2363c5b",
+      "name": "List Sound Effects To Fetch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3296,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://freesound.org/apiv2/search/text/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.query }}"
+            },
+            {
+              "name": "filter",
+              "value": "license:\"Creative Commons 0\" duration:[0.2 TO 3]"
+            },
+            {
+              "name": "fields",
+              "value": "id,name,previews,license"
+            },
+            {
+              "name": "sort",
+              "value": "rating_desc"
+            },
+            {
+              "name": "page_size",
+              "value": "3"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a0e1c867-4d72-4f04-8ac9-49cab6155652",
+      "name": "Search CC0 Sound On Freesound",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3520,
+        272
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sel = $('Select Clips Above Score').first().json;\nconst p = $('Parse Start Command').first().json;\nconst videoUrl = $('Build Audio Extract Job').first().json.videoUrl;\nconst types = $('List Sound Effects To Fetch').all().map(i => i.json.type);\nconst map = {};\n$input.all().forEach((r, i) => {\n  const results = (r.json && Array.isArray(r.json.results)) ? r.json.results : [];\n  const hit = results.find(x => x.previews && x.previews['preview-hq-mp3']);\n  if (hit && types[i]) map[types[i]] = hit.previews['preview-hq-mp3'];\n});\nreturn sel.clips.map(c => ({ json: Object.assign({}, c, {\n  sfxResolved: c.sfx.filter(x => map[x.type]).map(x => ({ at: x.at, type: x.type, url: map[x.type] })),\n  videoUrl, sourceUrl: p.url, chatId: p.chatId, language: p.language, mode: p.mode, brainrotWanted: p.brainrot,\n  total: sel.clips.length, jobId: p.jobId,\n  clipId: 'clip-' + p.jobId + '-' + c.index,\n  translatePrompt: 'Translate these subtitle lines into ' + p.language + '. Keep the meaning, tone and slang, keep each line short and punchy, and return exactly ' + c.lines.length + ' lines in the same order. If a line is already in ' + p.language + ', keep it. Return ONLY JSON: {\"lines\":[\"...\"]}\\n\\nLINES:\\n' + JSON.stringify(c.lines.map(l => l.text))\n}) }));"
+      },
+      "id": "932db0ad-7ac3-4bd6-a219-9ad386d1615f",
+      "name": "Prepare Clip Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3744,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Start Command').first().json.chatId }}",
+        "text": "=✅ Klaar! {{ $('Select Clips Above Score').first().json.count }} clip(s) met een viral score van minstens {{ $('Parse Start Command').first().json.minScore }}/100.\nStuur gerust de volgende link.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "dacf5457-2e6c-47a1-99bf-4544bfbae1be",
+      "name": "Send All Done",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4192,
+        0
+      ],
+      "executeOnce": true,
+      "webhookId": "3005387e-a972-4cea-b98d-a4b863e19c23"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.language }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "original"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4ce2a29d-19db-4912-83d6-95defafe6274",
+      "name": "Translate Subtitles?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4192,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.translatePrompt }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {
+          "maxOutputTokens": 4096,
+          "temperature": 0.3
+        }
+      },
+      "id": "dcd836fa-3a0d-47ed-b2fa-29295a26bc7f",
+      "name": "Translate Subtitles With Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        4416,
+        128
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Loop Over Clips').first().json;\nconst p = $('Parse Start Command').first().json;\nconst raw = $input.first().json || {};\nlet translated = null;\nif (raw.content && Array.isArray(raw.content.parts)) {\n  try {\n    const tx = raw.content.parts.map(x => x.text || '').join('').replace(/```json|```/g, '').trim();\n    const d = JSON.parse(tx);\n    if (Array.isArray(d.lines) && d.lines.length === c.lines.length) translated = d.lines.map(String);\n  } catch (e) { translated = null; }\n}\nconst D = Math.round(c.duration * 100) / 100;\nconst brainrot = c.mode === 'brainrot';\nconst maxWords = brainrot ? 2 : 3;\nlet cues = [];\nif (!translated && c.words && c.words.length) {\n  let buf = [];\n  for (const w of c.words) {\n    if (buf.length && (buf.length >= maxWords || w.s - buf[buf.length - 1].e > 0.6)) { cues.push(buf); buf = []; }\n    buf.push(w);\n  }\n  if (buf.length) cues.push(buf);\n  cues = cues.map(b => ({ s: b[0].s, e: b[b.length - 1].e, t: b.map(x => x.w).join(' ') }));\n} else {\n  c.lines.forEach((l, i) => {\n    const txt = translated ? translated[i] : l.text;\n    const ws = String(txt || '').split(/\\s+/).filter(Boolean);\n    if (!ws.length) return;\n    const groups = [];\n    for (let k = 0; k < ws.length; k += maxWords) groups.push(ws.slice(k, k + maxWords).join(' '));\n    const total = groups.reduce((a, g) => a + g.length, 0) || 1;\n    const span = Math.max(0.3, l.e - l.s);\n    let tt = l.s;\n    for (const g of groups) { const d = span * g.length / total; cues.push({ s: tt, e: tt + d, t: g }); tt += d; }\n  });\n}\ncues = cues.filter(q => q.s < D).map(q => ({ s: Math.max(0, q.s), e: Math.min(D, Math.max(q.e, q.s + 0.25)), t: q.t.toUpperCase().replace(/[{}\\\\]/g, '') }));\nconst pad = (n, w) => String(n).padStart(w, '0');\nconst ts = x => { const ms = Math.round(x * 1000); return pad(Math.floor(ms / 3600000), 2) + ':' + pad(Math.floor(ms % 3600000 / 60000), 2) + ':' + pad(Math.floor(ms % 60000 / 1000), 2) + ',' + pad(ms % 1000, 3); };\nconst srt = cues.map((q, i) => (i + 1) + '\\n' + ts(q.s) + ' --> ' + ts(q.e) + '\\n' + q.t + '\\n').join('\\n');\nconst fileKey = c.clipId + '.srt';\n\nconst inputs = { in_video: c.videoUrl, in_srt: p.srtBaseUrl + '/' + fileKey };\nlet cmd = '-ss ' + c.start.toFixed(2) + ' -t ' + D + ' -i {{in_video}} ';\nlet next = 1;\nif (brainrot) {\n  inputs.in_bg = p.brainrotVideoUrl;\n  const off = Math.floor(Math.random() * (p.brainrotRandomOffset + 1));\n  cmd += '-stream_loop -1 -ss ' + off + ' -i {{in_bg}} ';\n  next = 2;\n}\nconst sfx = c.sfxResolved || [];\nsfx.forEach((x, k) => { inputs['in_sfx' + (k + 1)] = x.url; cmd += '-i {{in_sfx' + (k + 1) + '}} '; });\nlet style = p.subtitleStyle;\nif (brainrot) style = style.replace(/Alignment=\\d+/, 'Alignment=5').replace(/MarginV=\\d+/, 'MarginV=0');\nconst sub = \"subtitles={{in_srt}}:force_style='\" + style + \"'\";\nlet framing = { mode: 'center' };\ntry { framing = $('Compute Framing').first().json.framing || framing; } catch (e) {}\nconst mainChain = (W, H, label) => {\n  if (framing.mode === 'wide') {\n    return '[0:v]split=2[fa][fb];[fa]scale=' + W + ':' + H + ':force_original_aspect_ratio=increase,crop=' + W + ':' + H + ',boxblur=20:2,eq=brightness=-0.08[fbg];[fb]scale=' + W + ':' + H + ':force_original_aspect_ratio=decrease[ffg];[fbg][ffg]overlay=(W-w)/2:(H-h)/2,setsar=1[' + label + ']';\n  }\n  const xe = framing.mode === 'track' && framing.xExpr ? framing.xExpr : '0.5';\n  return '[0:v]scale=' + W + ':' + H + ':force_original_aspect_ratio=increase,crop=' + W + ':' + H + \":x='clip((\" + xe + ')*iw-' + (W / 2) + ',0,iw-' + W + \")':y='(ih-\" + H + \")/2',setsar=1[\" + label + ']';\n};\nlet fc = brainrot\n  ? mainChain(720, 640, 'top') + ';[1:v]scale=720:640:force_original_aspect_ratio=increase,crop=720:640,setsar=1[bot];[top][bot]vstack=inputs=2,' + sub + '[v]'\n  : mainChain(720, 1280, 'vm') + ';[vm]' + sub + '[v]';\nlet maps;\nif (sfx.length) {\n  const chains = sfx.map((x, k) => '[' + (next + k) + ':a]adelay=delays=' + Math.round(x.at * 1000) + ':all=1,volume=' + p.sfxVolume + '[s' + k + ']');\n  fc += ';' + chains.join(';') + ';[0:a]' + sfx.map((x, k) => '[s' + k + ']').join('') + 'amix=inputs=' + (sfx.length + 1) + ':duration=first:dropout_transition=0:normalize=0[a]';\n  maps = '-map \"[v]\" -map \"[a]\" ';\n} else {\n  maps = '-map \"[v]\" -map 0:a? ';\n}\ncmd += '-filter_complex \"' + fc + '\" ' + maps + '-t ' + D + ' -r 30 -c:v libx264 -preset veryfast -crf 23 -maxrate 3M -bufsize 6M -pix_fmt yuv420p -c:a aac -b:a 128k -ar 44100 -movflags +faststart {{out_1}}';\n\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst mmss = x => Math.floor(x / 60) + ':' + pad(Math.floor(x % 60), 2);\nlet caption = '🔥 <b>Clip ' + c.index + '/' + c.total + ' · Viral score ' + c.score + '/100</b>\\n<b>' + esc(c.title) + '</b>\\n\\n' + esc(c.caption) + '\\n' + esc(c.hashtags.join(' '))\n  + '\\n\\n🎵 Trending sound tip: ' + esc(c.sound_suggestion)\n  + '\\n🎯 Beeld: ' + (framing.mode === 'track' ? 'volgt de actie' : framing.mode === 'wide' ? 'breed (snelle actie)' : 'midden')\n  + '\\n⏱ Uit de video: ' + mmss(c.start) + ' – ' + mmss(c.end)\n  + (c.brainrotWanted && !brainrot ? '\\n⚠️ Brainrot-video niet ingesteld, normale clip gemaakt.' : '')\n  + (p.language !== 'original' && !translated ? '\\n⚠️ Vertalen lukte niet, ondertitels in originele taal.' : '');\nif (caption.length > 1020) caption = caption.slice(0, 1020);\n\nreturn [{ json: {\n  clipId: c.clipId, index: c.index, title: c.title, score: c.score, chatId: c.chatId,\n  sourceUrl: c.sourceUrl, language: c.language, brainrot,\n  fileKey, srt, caption,\n  input_files: inputs,\n  output_files: { out_1: c.clipId + '.mp4' },\n  ffmpeg_command: cmd,\n  max_seconds: p.rendiMaxSeconds,\n  vcpu_count: p.rendiVcpu\n} }];\n"
+      },
+      "id": "45bcbd83-2d7c-4ead-aeb7-2739798f0a3b",
+      "name": "Build Clip Render Job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4768,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "3ee2aaed-e789-4888-aaea-6877ec8d6ede",
+      "name": "Loop Over Clips",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3968,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Start Command').first().json.chatId }}",
+        "text": "=😕 Geen enkel moment haalde {{ $json.minScore }}/100 (beste score: {{ $json.bestScore }}, {{ $json.candidates }} kandidaten bekeken).\n\nProbeer een andere video, of verlaag de lat met bv. <code>score=60</code> achter je link.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "e9c775f4-3d2b-4337-b3c6-49d15ab037ec",
+      "name": "Send No Viral Clips",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3296,
+        464
+      ],
+      "webhookId": "e6d17689-5da6-41f2-bfaf-ebecf87c4d7f"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Start Command').first().json.chatId }}",
+        "text": "=❌ Ik kon de video niet verwerken.\nFout: {{ $json.error_message }}\n\nTip: gebruik een directe downloadlink (Dropbox werkt het best) of een kortere video (max ongeveer 45 min op het gratis Rendi-plan).",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "588dd7b9-7595-4a4a-b08a-a134e1697e1b",
+      "name": "Send Download Failed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2512,
+        672
+      ],
+      "webhookId": "a5af8a53-94dc-4e21-90f8-a079a366011e"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "yZykmepW18N411g5",
+          "cachedResultName": "ai_clipper_subtitles"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fileKey": "={{ $json.fileKey }}",
+            "content": "={{ $json.srt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fileKey",
+              "displayName": "fileKey",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "content",
+              "displayName": "content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6551e63a-b88f-4edd-ae75-baa3cea289ba",
+      "name": "Save Subtitle File",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5040,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "iUfuG5haLK6KLdJr",
+          "cachedResultName": "ai_clipper_clips"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "clip_id",
+              "keyValue": "={{ $('Build Clip Render Job').first().json.clipId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "clip_id": "={{ $('Build Clip Render Job').first().json.clipId }}",
+            "title": "={{ $('Build Clip Render Job').first().json.title }}",
+            "source_url": "={{ $('Build Clip Render Job').first().json.sourceUrl }}",
+            "viral_score": "={{ $('Build Clip Render Job').first().json.score }}",
+            "language": "={{ $('Build Clip Render Job').first().json.language }}",
+            "brainrot": "={{ $('Build Clip Render Job').first().json.brainrot }}",
+            "stage": "rendering",
+            "progress": 50
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "clip_id",
+              "displayName": "clip_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "viral_score",
+              "displayName": "viral_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "brainrot",
+              "displayName": "brainrot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "progress",
+              "displayName": "progress",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "236d9de2-feb8-4555-9d21-c64dd6042086",
+      "name": "Track Clip Rendering",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5264,
+        320
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "l9hLyzUn4cSEPZ9Z",
+          "cachedResultName": "AI Clipper – Rendi FFmpeg uitvoeren"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "input_files": "={{ $('Build Clip Render Job').first().json.input_files }}",
+            "output_files": "={{ $('Build Clip Render Job').first().json.output_files }}",
+            "ffmpeg_command": "={{ $('Build Clip Render Job').first().json.ffmpeg_command }}",
+            "max_seconds": "={{ $('Build Clip Render Job').first().json.max_seconds }}",
+            "vcpu_count": "={{ $('Build Clip Render Job').first().json.vcpu_count }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "input_files",
+              "displayName": "input_files",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            },
+            {
+              "id": "output_files",
+              "displayName": "output_files",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            },
+            {
+              "id": "ffmpeg_command",
+              "displayName": "ffmpeg_command",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "max_seconds",
+              "displayName": "max_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "vcpu_count",
+              "displayName": "vcpu_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e808e4af-a3d2-4bd3-b133-173fa091084e",
+      "name": "Render Clip With Rendi",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5488,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "iUfuG5haLK6KLdJr",
+          "cachedResultName": "ai_clipper_clips"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "clip_id",
+              "keyValue": "={{ $('Build Clip Render Job').first().json.clipId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "clip_id": "={{ $('Build Clip Render Job').first().json.clipId }}",
+            "clip_url": "={{ $('Render Clip With Rendi').first().json.storage_url || '' }}",
+            "stage": "={{ $('Render Clip With Rendi').first().json.status === 'SUCCESS' ? 'done' : 'failed' }}",
+            "progress": 100,
+            "status": "={{ $('Render Clip With Rendi').first().json.status === 'SUCCESS' ? 'awaiting_approval' : 'failed' }}",
+            "error": "={{ $('Render Clip With Rendi').first().json.error_message || '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "clip_id",
+              "displayName": "clip_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clip_url",
+              "displayName": "clip_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "progress",
+              "displayName": "progress",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "daba5ada-3f2e-4e21-8967-f939cd7d835c",
+      "name": "Track Clip Result",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5712,
+        320
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Render Clip With Rendi').first().json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "SUCCESS"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0407b81a-8cf7-4d50-bd1a-1e8bee63627b",
+      "name": "Clip Rendered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5520,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Render Clip With Rendi').first().json.storage_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "180cefc8-f08b-4742-bfc1-9b8b3fed45a6",
+      "name": "Download Finished Clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5744,
+        96
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "sendVideo",
+        "chatId": "={{ $('Build Clip Render Job').first().json.chatId }}",
+        "binaryData": true,
+        "additionalFields": {
+          "caption": "={{ $('Build Clip Render Job').first().json.caption }}",
+          "fileName": "={{ $('Build Clip Render Job').first().json.clipId }}.mp4",
+          "height": 1280,
+          "parse_mode": "HTML",
+          "width": 720
+        }
+      },
+      "id": "3e2eb561-fd3f-482b-93d8-d952620830a7",
+      "name": "Send Clip To Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5968,
+        240
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "webhookId": "1bd3fd99-fd95-4683-89d8-420e4f828679",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build Clip Render Job').first().json.chatId }}",
+        "text": "=⚠️ Clip {{ $('Build Clip Render Job').first().json.index }} ({{ $('Build Clip Render Job').first().json.title }}) is mislukt bij het renderen.\nFout: {{ $('Render Clip With Rendi').first().json.error_message }}\nIk ga door met de volgende.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "90db07fd-1ee2-40f2-8b31-4c81e59b9364",
+      "name": "Send Clip Failed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5744,
+        288
+      ],
+      "webhookId": "f5a4c524-1919-4a25-904e-7501645dfdf7",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "path": "ai-clipper-srt/:fileKey",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e268c0eb-5fdf-40b4-ae6d-3da8526534d1",
+      "name": "Serve Subtitle File",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        784
+      ],
+      "webhookId": "5f0c8a3e-2b7d-4e61-9a4f-c1d2e3f4a5b6"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "yZykmepW18N411g5",
+          "cachedResultName": "ai_clipper_subtitles"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "fileKey",
+              "keyValue": "={{ $json.params.fileKey }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "e85eed53-f195-4b9d-847d-3948cf2ac07e",
+      "name": "Look Up Subtitle File",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        784
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.content || \"\" }}",
+        "options": {
+          "responseCode": "={{ $json.content ? 200 : 404 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/x-subrip; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      },
+      "id": "36b8a9a0-080c-40f0-8ca5-6bc74c6cdf1e",
+      "name": "Return SRT",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        784
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "57a8ef55-9dc8-49fa-b447-ebf2451afbcb",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "JOUW_TELEGRAM_CHAT_ID",
+        "text": "=❌ AI Clipper is gestopt bij stap \"{{ $json.execution.lastNodeExecuted }}\".\nFout: {{ $json.execution.error.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5a041701-b25c-44e0-92ff-823bcb95dda6",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        1008
+      ],
+      "webhookId": "6c98aad5-e815-4d27-ae6a-985f93f4c803"
+    },
+    {
+      "parameters": {
+        "content": "## 🎬 AI Clipper (Telegram)\nStuur je bot: `start [link] [taal] [brainrot] [aantal] [score=70]`\nVoorbeeld: `start https://youtu.be/abc nl brainrot 3`\n\n**Flow:** link lezen → (YouTube via Apify) → audio eruit (Rendi) → transcriptie (Groq Whisper) → Gemini kiest virale momenten + score → alleen ≥ 70 → CC0 soundeffects (Freesound) → per clip: ondertitels (vertaald indien gekozen), 9:16 of brainrot split-screen, renderen (Rendi) → clip naar Telegram.\n\n**Instellingen:** pas alles aan in de node **Clipper Settings** (min score, aantal clips, clipduur, brainrot-video-URL, ondertitelstijl).",
+        "height": 352,
+        "width": 1568,
+        "color": 4
+      },
+      "id": "a804a297-f131-4b07-a0c8-7acb11feeb99",
+      "name": "Sticky Note a2cf8fa8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ondertitel-bestanden\nRendi haalt het .srt-bestand van elke clip hier op. Dit werkt alleen als de workflow **gepubliceerd** is. Controleer dat `srtBaseUrl` in **Clipper Settings** gelijk is aan de Production URL van **Serve Subtitle File** (zonder `/:fileKey`).",
+        "height": 224,
+        "width": 608,
+        "color": 6
+      },
+      "id": "68fe80fe-fb0d-479b-aaad-26cce7478133",
+      "name": "Sticky Note 478bbe2d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Foutmeldingen\nVul je eigen Telegram chat-ID in bij **Send Error Alert**. Dan krijg je een bericht als er iets misgaat.",
+        "height": 224,
+        "width": 384,
+        "color": 3
+      },
+      "id": "4a795c04-5121-43b8-aa9f-b698f90434ab",
+      "name": "Sticky Note 23a506e2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        912
+      ]
+    },
+    {
+      "id": "8a2296bf-cdbb-480f-81f1-d1c1d4ea0999",
+      "name": "Build Keyframe Job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3968,
+        592
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Loop Over Clips').first().json;\nconst D = Math.max(1, Number(c.duration) || 30);\nconst N = 6;\nconst step = D / N;\nconst fps = (N / D).toFixed(5);\nconst cmd = '-ss ' + (Number(c.start) + step / 2).toFixed(2) + ' -t ' + D.toFixed(2) + ' -i {{in_video}} -vf \"fps=' + fps + ',scale=480:270:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2,tile=3x2\" -frames:v 1 -q:v 4 {{out_1}}';\nconst frameTimes = Array.from({ length: N }, (_, k) => Math.round((step / 2 + k * step) * 100) / 100);\nreturn [{ json: {\n  clipId: c.clipId,\n  input_files: { in_video: c.videoUrl },\n  output_files: { out_1: c.clipId + '-frames.jpg' },\n  ffmpeg_command: cmd,\n  max_seconds: 60,\n  vcpu_count: 4,\n  frameTimes\n} }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "83fdf1bf-b536-49fc-bae1-e0d48b246960",
+      "name": "Grab Keyframes With Rendi",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4192,
+        592
+      ],
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "AI Clipper – Rendi FFmpeg uitvoeren",
+          "mode": "id",
+          "value": "l9hLyzUn4cSEPZ9Z"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "input_files",
+              "id": "input_files",
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "output_files",
+              "id": "output_files",
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "ffmpeg_command",
+              "id": "ffmpeg_command",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "max_seconds",
+              "id": "max_seconds",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "vcpu_count",
+              "id": "vcpu_count",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "ffmpeg_command": "={{ $json.ffmpeg_command }}",
+            "input_files": "={{ $json.input_files }}",
+            "max_seconds": "={{ $json.max_seconds }}",
+            "output_files": "={{ $json.output_files }}",
+            "vcpu_count": "={{ $json.vcpu_count }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "699134c4-4d61-4899-983a-05dc00288518",
+      "name": "Compute Framing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4640,
+        592
+      ],
+      "parameters": {
+        "jsCode": "const loop = $('Loop Over Clips').first().json;\nconst times = $('Build Keyframe Job').first().json.frameTimes || [];\nconst strs = [];\nconst walk = o => { if (o == null) return; if (typeof o === 'string') { strs.push(o); return; } if (Array.isArray(o)) { o.forEach(walk); return; } if (typeof o === 'object') Object.values(o).forEach(walk); };\nwalk($input.all().map(i => i.json));\nconst txt = strs.find(x => x.includes('\"frames\"')) || '';\nlet frames = null;\ntry {\n  const m = txt.replace(/```json|```/g, '').match(/\\{[\\s\\S]*\\}/);\n  const d = JSON.parse(m ? m[0] : txt);\n  if (Array.isArray(d.frames)) frames = d.frames;\n} catch (e) { frames = null; }\n\nlet framing;\nif (!frames || frames.length < 4 || !times.length) {\n  framing = { mode: 'wide', reason: 'geen actiepositie gevonden' };\n} else {\n  const n = Math.min(frames.length, times.length);\n  const xs = [], conf = [];\n  let wideCount = 0;\n  for (let i = 0; i < n; i++) {\n    const f = frames[i] || {};\n    let x = Number(f.x); if (!isFinite(x)) x = 0.5;\n    xs.push(Math.min(1, Math.max(0, x)));\n    conf.push(isFinite(Number(f.conf)) ? Number(f.conf) : 0.5);\n    if (f.wide === true) wideCount++;\n  }\n  let maxJump = 0;\n  for (let i = 1; i < n; i++) maxJump = Math.max(maxJump, Math.abs(xs[i] - xs[i - 1]));\n  const avgConf = conf.reduce((a, b) => a + b, 0) / n;\n  if (wideCount >= 2) framing = { mode: 'wide', reason: 'actie te breed', xs };\n  else if (maxJump > 0.4) framing = { mode: 'wide', reason: 'actie te snel', xs };\n  else if (avgConf < 0.4) framing = { mode: 'wide', reason: 'onzeker', xs };\n  else {\n    const sm = xs.map((x, i) => {\n      const a = xs[Math.max(0, i - 1)], b = xs[Math.min(n - 1, i + 1)];\n      return 0.25 * a + 0.5 * x + 0.25 * b;\n    });\n    const T = times.slice(0, n);\n    const f3 = v => (Math.round(v * 1000) / 1000).toString();\n    let e = f3(sm[n - 1]);\n    for (let k = n - 2; k >= 0; k--) {\n      const s = (sm[k + 1] - sm[k]) / Math.max(0.01, T[k + 1] - T[k]);\n      e = 'if(lt(t,' + f3(T[k + 1]) + '),(' + f3(sm[k]) + ')+(' + (Math.round(s * 100000) / 100000).toString() + ')*(t-' + f3(T[k]) + '),' + e + ')';\n    }\n    e = 'if(lt(t,' + f3(T[0]) + '),' + f3(sm[0]) + ',' + e + ')';\n    framing = { mode: 'track', xs: sm, xExpr: e };\n  }\n}\nreturn [{ json: Object.assign({}, loop, { framing }) }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "0a5245ae-6cd1-4117-a398-ea9bec4a9865",
+      "name": "Find Action Position With AI",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        4416,
+        592
+      ],
+      "parameters": {
+        "imageUrls": "={{ $json.storage_url }}",
+        "inputType": "url",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4.1-mini"
+        },
+        "operation": "analyze",
+        "options": {
+          "detail": "high",
+          "maxTokens": 800
+        },
+        "resource": "image",
+        "simplify": true,
+        "text": "This image is a 3x2 grid of 6 frames from one video clip, in time order (top row left to right = frames 1-3, bottom row left to right = frames 4-6). The clip will be cropped to a vertical 9:16 window that shows only about one third of the frame width. For each frame, find the main action a viewer must see: in sports the ball and the player who has it, shoots or scores (for example a free throw shooter); otherwise the face of the person speaking or the key subject. Give its horizontal center as x from 0 (left edge of that frame) to 1 (right edge of that frame). Set wide to true if the important action in that frame cannot fit in one third of the frame width (for example a long pass, or two key players far apart). conf is your confidence from 0 to 1. Return ONLY JSON in this exact shape: {\"frames\":[{\"x\":0.5,\"wide\":false,\"conf\":0.9}]} with exactly 6 items."
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    }
+  ],
+  "connections": {
+    "Telegram Message": {
+      "main": [
+        [
+          {
+            "node": "Clipper Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clipper Settings": {
+      "main": [
+        [
+          {
+            "node": "Parse Start Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Start Command": {
+      "main": [
+        [
+          {
+            "node": "Only Start Commands",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only Start Commands": {
+      "main": [
+        [
+          {
+            "node": "Has Video Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Video Link?": {
+      "main": [
+        [
+          {
+            "node": "Send Started Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Usage Help",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Started Message": {
+      "main": [
+        [
+          {
+            "node": "Is YouTube Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is YouTube Link?": {
+      "main": [
+        [
+          {
+            "node": "Download YouTube Via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Audio Extract Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download YouTube Via Apify": {
+      "main": [
+        [
+          {
+            "node": "Build Audio Extract Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Audio Extract Job": {
+      "main": [
+        [
+          {
+            "node": "Extract Audio With Rendi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Audio With Rendi": {
+      "main": [
+        [
+          {
+            "node": "Audio Extracted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audio Extracted?": {
+      "main": [
+        [
+          {
+            "node": "Transcribe With Groq Whisper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Download Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe With Groq Whisper": {
+      "main": [
+        [
+          {
+            "node": "Prepare Transcript For AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Transcript For AI": {
+      "main": [
+        [
+          {
+            "node": "Find Viral Moments With Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Viral Moments With Gemini": {
+      "main": [
+        [
+          {
+            "node": "Select Clips Above Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Clips Above Score": {
+      "main": [
+        [
+          {
+            "node": "Any Clip Above Score?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Clip Above Score?": {
+      "main": [
+        [
+          {
+            "node": "List Sound Effects To Fetch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send No Viral Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Sound Effects To Fetch": {
+      "main": [
+        [
+          {
+            "node": "Search CC0 Sound On Freesound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search CC0 Sound On Freesound": {
+      "main": [
+        [
+          {
+            "node": "Prepare Clip Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Clip Jobs": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate Subtitles?": {
+      "main": [
+        [
+          {
+            "node": "Translate Subtitles With Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Clip Render Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate Subtitles With Gemini": {
+      "main": [
+        [
+          {
+            "node": "Build Clip Render Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Clip Render Job": {
+      "main": [
+        [
+          {
+            "node": "Save Subtitle File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Clips": {
+      "main": [
+        [
+          {
+            "node": "Send All Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Keyframe Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Subtitle File": {
+      "main": [
+        [
+          {
+            "node": "Track Clip Rendering",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Track Clip Rendering": {
+      "main": [
+        [
+          {
+            "node": "Render Clip With Rendi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Clip With Rendi": {
+      "main": [
+        [
+          {
+            "node": "Track Clip Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Track Clip Result": {
+      "main": [
+        [
+          {
+            "node": "Clip Rendered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clip Rendered?": {
+      "main": [
+        [
+          {
+            "node": "Download Finished Clip",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Clip Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Finished Clip": {
+      "main": [
+        [
+          {
+            "node": "Send Clip To Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Clip To Telegram": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Clip Failed": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Serve Subtitle File": {
+      "main": [
+        [
+          {
+            "node": "Look Up Subtitle File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look Up Subtitle File": {
+      "main": [
+        [
+          {
+            "node": "Return SRT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Keyframe Job": {
+      "main": [
+        [
+          {
+            "node": "Grab Keyframes With Rendi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Framing": {
+      "main": [
+        [
+          {
+            "node": "Translate Subtitles?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grab Keyframes With Rendi": {
+      "main": [
+        [
+          {
+            "node": "Find Action Position With AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Action Position With AI": {
+      "main": [
+        [
+          {
+            "node": "Compute Framing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
