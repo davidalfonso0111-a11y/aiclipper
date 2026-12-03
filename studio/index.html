@@ -117,12 +117,12 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
 
 <script>
 (() => {
-  const API = "https://hibachi.app.n8n.cloud/webhook/clipper-studio";
+  const API = "https://reginia-chronogrammatic-elidia.ngrok-free.dev/webhook/clipper-studio";
   const SB_URL = "https://odwaynsnzsrcpddtuoim.supabase.co", SB_KEY = "sb_publishable_H0pGkGGPGeHoXNqu1A8dfA_C340Jb1N";
   const SEEN = "dalfon.studio.seen", REFRESH = 30000;
   const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
   async function token() { if (!sb) return ""; const { data } = await sb.auth.getSession(); return data && data.session ? data.session.access_token : ""; }
-  async function call(body) { const t = await token(); if (!t) throw Object.assign(new Error("login"), { login: true }); const res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify(Object.assign({ token: t }, body)), cache: "no-store" }); const j = await res.json().catch(() => null); if (res.status === 401 || (j && j.error === "login")) throw Object.assign(new Error("login"), { login: true }); if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || "Mislukt"); return j; }
+  async function call(body) { const t = await token(); if (!t) throw Object.assign(new Error("login"), { login: true }); const res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8", "ngrok-skip-browser-warning": "1" }, body: JSON.stringify(Object.assign({ token: t }, body)), cache: "no-store" }); const j = await res.json().catch(() => null); if (res.status === 401 || (j && j.error === "login")) throw Object.assign(new Error("login"), { login: true }); if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || "Mislukt"); return j; }
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safe = (u) => typeof u === "string" && /^https:\/\//i.test(u) ? u : "";
