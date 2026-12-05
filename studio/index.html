@@ -83,6 +83,23 @@ main{max-width:1280px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-ri
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:10px 16px;z-index:20;max-width:calc(100% - 32px)}
 .toast.err{border-color:var(--crit);color:var(--crit)}
 footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);font-size:12px;text-align:right}
+.card{animation:card-in .35s cubic-bezier(.22,1,.36,1) both}
+.card.flash{animation:card-flash 1.2s ease}
+@keyframes card-in{from{opacity:0;transform:translateY(8px) scale(.98)}}
+@keyframes card-flash{0%{box-shadow:0 0 0 0 var(--accent)}30%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+.making{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:16px;display:grid;gap:10px}
+.making h2{margin:0;font-family:var(--f-d);font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--warn)}
+.mk{display:grid;gap:4px;animation:card-in .35s ease both}
+.mk div{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+.mk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk small{color:var(--muted);white-space:nowrap}
+.prog{height:4px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--warn);border-radius:99px;transition:width .8s cubic-bezier(.22,1,.36,1)}
+.sk{background:linear-gradient(90deg,var(--surface) 0%,var(--surface-2) 50%,var(--surface) 100%);background-size:200% 100%;animation:shine 1.4s ease-in-out infinite;border:1px solid var(--line);border-radius:16px}
+@keyframes shine{from{background-position:100% 0}to{background-position:-100% 0}}
+.kpi b,.chip .c{transition:color .3s}
+.live[data-s=busy] .dot{background:var(--warn)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media (max-width:640px){.word{display:none}.ttl h1{font-size:18px}.live .t{display:none}.grid{grid-template-columns:1fr}.vid{max-height:70vh}}
 </style>
 </head>
@@ -110,7 +127,8 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
 <main id="app" hidden>
   <section class="kpis" id="kpis"></section>
   <div class="bar" id="bar"></div>
-  <section class="grid" id="grid" aria-live="polite"></section>
+  <section class="making" id="making" aria-label="Clips die nu gemaakt worden" hidden></section>
+  <section class="grid" id="grid"></section>
 </main>
 <footer>DALFON Digital Technologies · Building the future, digitally.</footer>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -119,7 +137,7 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
 (() => {
   const API = "https://reginia-chronogrammatic-elidia.ngrok-free.dev/webhook/clipper-studio";
   const SB_URL = "https://odwaynsnzsrcpddtuoim.supabase.co", SB_KEY = "sb_publishable_H0pGkGGPGeHoXNqu1A8dfA_C340Jb1N";
-  const SEEN = "dalfon.studio.seen", REFRESH = 30000;
+  const SEEN = "dalfon.studio.seen", REFRESH = 10000;
   const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
   async function token() { if (!sb) return ""; const { data } = await sb.auth.getSession(); return data && data.session ? data.session.access_token : ""; }
   async function call(body) { const t = await token(); if (!t) throw Object.assign(new Error("login"), { login: true }); const res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8", "ngrok-skip-browser-warning": "1" }, body: JSON.stringify(Object.assign({ token: t }, body)), cache: "no-store" }); const j = await res.json().catch(() => null); if (res.status === 401 || (j && j.error === "login")) throw Object.assign(new Error("login"), { login: true }); if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || "Mislukt"); return j; }
@@ -130,7 +148,7 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   const compact = (v) => v === null ? "–" : v >= 1e6 ? (v / 1e6).toFixed(1).replace(".", ",") + "M" : v >= 1e3 ? (v / 1e3).toFixed(1).replace(".", ",") + "K" : String(Math.round(v));
   const ago = (d) => { if (!d) return ""; const m = (Date.now() - d) / 6e4; if (m < 1) return "net"; if (m < 60) return Math.round(m) + " min geleden"; const h = m / 60; if (h < 24) return Math.round(h) + " uur geleden"; const dd = Math.round(h / 24); return dd === 1 ? "gisteren" : dd + " dagen geleden"; };
   const ST = { awaiting_approval: "Wacht op jou", approved: "Klaar om te posten", posted: "Gepost", rejected: "Afgewezen", deleted: "Verwijderd", failed: "Mislukt", processing: "Bezig" };
-  const st = { email: "", clips: [], filter: "awaiting_approval", sort: "new", q: "", busy: {}, sure: null, seen: new Set(), loaded: false };
+  const st = { email: "", clips: [], filter: "awaiting_approval", sort: "new", q: "", busy: {}, sure: null, seen: new Set(), loaded: false, pending: {}, making: [], loading: false, painted: false };
   try { st.seen = new Set(JSON.parse(localStorage.getItem(SEEN) || "[]")); } catch (e) {}
 
   function toast(msg, err) { const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
@@ -142,21 +160,28 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
     if (!status) status = stage === "failed" ? "failed" : (stage && stage !== "done") ? "processing" : "awaiting_approval";
     return { id: String(r.clip_id || r.id), title: r.title || "Naamloze clip", url: safe(r.stored_url) || safe(r.clip_url), score: n(r.viral_score), status, stage,
       dur: n(r.duration_s), crop: r.crop_mode || "", lang: r.language || "", brainrot: r.brainrot === true || r.brainrot === "true",
-      campaign: r.campaign || "", platform: r.platform || "", views: n(r.views), likes: n(r.likes), comments: n(r.comments), post: safe(r.post_url),
+      campaign: r.campaign || "", platform: r.platform || "", progress: n(r.progress), views: n(r.views), likes: n(r.likes), comments: n(r.comments), post: safe(r.post_url),
       created: r.createdAt ? new Date(r.createdAt) : null };
   }
 
   async function load(manual) {
+    if (st.loading) return; st.loading = true;
+    if (st.loaded) live("busy", "Bijwerken…");
     try {
       const j = await call({ action: "list" });
       if (!Array.isArray(j.clips)) throw new Error("bad");
       st.email = j.email || st.email;
-      st.clips = j.clips.map(norm).filter((c) => c.stage === "done" || (!c.stage && c.status !== "processing"));
+      const all = j.clips.map(norm);
+      const ready = (c) => c.stage === "done" || (!c.stage && c.status !== "processing");
+      // Status die je net zelf aanpaste, blijft staan tot de server hem ook heeft (geen terugspringen).
+      st.clips = all.filter(ready).map((c) => (st.pending[c.id] && st.pending[c.id] !== c.status ? Object.assign(c, { status: st.pending[c.id] }) : (delete st.pending[c.id], c)));
+      st.making = all.filter((c) => !ready(c) && c.stage !== "failed" && c.status !== "deleted");
       if (!st.loaded) { st.loaded = true; if (!st.seen.size) { st.clips.forEach((c) => st.seen.add(c.id)); saveSeen(); } }
       $("gate").hidden = true; $("app").hidden = false;
       live("ok", "Live · " + new Date().toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }));
       render(); if (manual) toast("Bijgewerkt");
     } catch (e) { if (e.login) return gate(st.loaded ? "Je sessie is verlopen. Log opnieuw in." : ""); live("err", "Geen verbinding"); if (manual) toast("Kon de clips niet ophalen", true); }
+    finally { st.loading = false; }
   }
   function saveSeen() { try { localStorage.setItem(SEEN, JSON.stringify([...st.seen].slice(-2000))); } catch (e) {} }
 
@@ -167,16 +192,75 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
     const cnt = (s) => all.filter((c) => c.status === s).length;
     const newOnes = live_.filter((c) => !st.seen.has(c.id)).length;
     const views = live_.reduce((s, c) => s + (c.views || 0), 0);
-    $("kpis").innerHTML = `<div class="kpi hero"><span>Wacht op jou</span><b>${cnt("awaiting_approval")}</b></div><div class="kpi"><span>Nieuw</span><b>${newOnes}</b></div><div class="kpi"><span>Klaar om te posten</span><b>${cnt("approved")}</b></div><div class="kpi"><span>Gepost</span><b>${cnt("posted")}</b></div><div class="kpi"><span>Views totaal</span><b>${compact(views)}</b></div>`;
+    setHTML($("kpis"), `<div class="kpi hero"><span>Wacht op jou</span><b>${cnt("awaiting_approval")}</b></div><div class="kpi"><span>Nieuw</span><b>${newOnes}</b></div><div class="kpi"><span>Klaar om te posten</span><b>${cnt("approved")}</b></div><div class="kpi"><span>Gepost</span><b>${cnt("posted")}</b></div><div class="kpi"><span>Views totaal</span><b>${compact(views)}</b></div>`);
     const F = [["awaiting_approval", "Wacht op jou"], ["approved", "Klaar om te posten"], ["posted", "Gepost"], ["all", "Alles"], ["deleted", "Prullenbak"]];
     const c = (k) => k === "all" ? live_.length : cnt(k);
-    $("bar").innerHTML = F.map(([k, l]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${st.filter === k}">${l}<span class="c">${c(k)}</span></button>`).join("") +
+    const typing = document.activeElement && document.activeElement.id === "q";
+    const barHtml = F.map(([k, l]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${st.filter === k}">${l}<span class="c">${c(k)}</span></button>`).join("") +
       `<span class="sp"></span><input type="search" id="q" placeholder="Zoek clip" aria-label="Zoek clip" value="${esc(st.q)}"><select id="sort" aria-label="Sorteren"><option value="new"${st.sort === "new" ? " selected" : ""}>Nieuwste eerst</option><option value="score"${st.sort === "score" ? " selected" : ""}>Hoogste score</option><option value="views"${st.sort === "views" ? " selected" : ""}>Meeste views</option></select>`;
+    if (!typing) setHTML($("bar"), barHtml); else $("bar").querySelectorAll("[data-f]").forEach((b, i) => { b.setAttribute("aria-pressed", String(st.filter === F[i][0])); b.querySelector(".c").textContent = c(F[i][0]); });
+    renderMaking();
     const q = st.q.trim().toLowerCase();
     let list = (st.filter === "all" ? live_ : all.filter((x) => x.status === st.filter)).filter((x) => !q || (x.title + " " + x.campaign).toLowerCase().includes(q));
     list.sort(st.sort === "score" ? (a, b) => (b.score ?? -1) - (a.score ?? -1) : st.sort === "views" ? (a, b) => (b.views ?? -1) - (a.views ?? -1) : (a, b) => (b.created || 0) - (a.created || 0));
-    $("grid").innerHTML = list.length ? list.map(card).join("") : `<div class="empty">${st.filter === "awaiting_approval" ? "Niets dat op je wacht. Stuur een link naar je Telegram-bot om nieuwe clips te maken." : "Geen clips hier."}</div>`;
-    $("grid").querySelectorAll("video").forEach((v) => v.addEventListener("error", () => { const w = v.parentElement; if (!w.querySelector(".gone")) { v.remove(); w.insertAdjacentHTML("beforeend", `<div class="gone">Deze video is niet meer beschikbaar bij de opslag.</div>`); } }, { once: true }));
+    reconcile(list);
+  }
+
+  // Alleen wat veranderd is, wordt opnieuw getekend: een video die speelt of al geladen is, blijft gewoon staan.
+  function setHTML(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
+  function reconcile(list) {
+    const grid = $("grid");
+    if (!list.length) { setHTML(grid, `<div class="empty">${st.filter === "awaiting_approval" ? "Niets dat op je wacht. Stuur een link naar je Telegram-bot om nieuwe clips te maken." : "Geen clips hier."}</div>`); return; }
+    if (grid._html) { grid._html = ""; grid.innerHTML = ""; }
+    const old = new Map([...grid.children].filter((el) => el.dataset.id).map((el) => [el.dataset.id, el]));
+    const firstPaint = !st.painted; st.painted = true;
+    let prev = null;
+    for (const c of list) {
+      const html = card(c);
+      let el = old.get(c.id);
+      const playing = el && [...el.querySelectorAll("video")].some((v) => !v.paused);
+      if (el && el._html !== html && !playing) {
+        const fresh = build(html);
+        // Al geladen video meenemen, zodat hij niet opnieuw laadt.
+        const ov = el.querySelector("video[src]"), nv = fresh.querySelector("video");
+        if (ov && nv && ov.dataset.src === nv.dataset.src) nv.replaceWith(ov);
+        const sig = [c.status, c.views, c.likes, c.comments].join("|"), changed = el._sig !== undefined && el._sig !== sig;
+        fresh.style.animation = changed ? "" : "none"; if (changed) fresh.classList.add("flash");
+        el.replaceWith(fresh); el = fresh;
+      } else if (!el) { el = build(html); if (firstPaint) el.style.animationDelay = Math.min(list.indexOf(c), 12) * 30 + "ms"; }
+      el._sig = [c.status, c.views, c.likes, c.comments].join("|");
+      old.delete(c.id);
+      const want = prev ? prev.nextSibling : grid.firstChild;
+      if (want !== el) grid.insertBefore(el, want);
+      prev = el;
+    }
+    old.forEach((el) => el.remove());
+  }
+  function build(html) {
+    const t = document.createElement("template"); t.innerHTML = html.trim(); const el = t.content.firstElementChild; el._html = html;
+    el.querySelectorAll("video").forEach((v) => { v.addEventListener("error", () => { if (!v.getAttribute("src")) return; const w = v.parentElement; if (!w.querySelector(".gone")) { v.remove(); w.insertAdjacentHTML("beforeend", `<div class="gone">Deze video is niet meer beschikbaar bij de opslag.</div>`); } }, { once: false }); lazy.observe(v); });
+    return el;
+  }
+  // Video's pas laden als ze bijna in beeld komen: de pagina opent sneller en scrollt soepeler.
+  const lazy = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { const v = e.target; if (!v.getAttribute("src")) v.src = v.dataset.src; lazy.unobserve(v); } }), { rootMargin: "600px 0px" }) : { observe: (v) => { v.src = v.dataset.src; }, unobserve() {} };
+
+  function renderMaking() {
+    const box = $("making"), m = st.making || [];
+    box.hidden = !m.length;
+    const STAGE = { queued: "In de wachtrij", downloading: "Downloaden", transcribing: "Uitschrijven", scoring: "Beoordelen", rendering: "Renderen", processing: "Bezig" };
+    const head = `<h2>Wordt nu gemaakt · ${m.length}</h2>`;
+    if (!box.querySelector("h2")) box.innerHTML = head; else box.querySelector("h2").textContent = `Wordt nu gemaakt · ${m.length}`;
+    const seen = new Set();
+    m.forEach((c) => {
+      seen.add(c.id);
+      let row = box.querySelector(`.mk[data-id="${CSS.escape(c.id)}"]`);
+      if (!row) { row = document.createElement("div"); row.className = "mk"; row.dataset.id = c.id; row.innerHTML = `<div><span></span><small></small></div><div class="prog"><i style="width:0"></i></div>`; box.appendChild(row); }
+      const pct = Math.max(4, Math.min(100, c.progress || 0));
+      row.querySelector("span").textContent = c.title;
+      row.querySelector("small").textContent = (STAGE[c.stage] || STAGE.processing) + (c.progress ? " · " + Math.round(c.progress) + "%" : "");
+      requestAnimationFrame(() => { row.querySelector("i").style.width = pct + "%"; });
+    });
+    box.querySelectorAll(".mk").forEach((r) => { if (!seen.has(r.dataset.id)) r.remove(); });
   }
 
   function card(c) {
@@ -190,7 +274,7 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
       `<button class="btn danger ${st.sure === c.id ? "sure" : ""}" type="button" data-a="delete" data-id="${esc(c.id)}" ${b ? "disabled" : ""}>${b === "delete" ? "Bezig…" : st.sure === c.id ? "Zeker? Klik nog eens" : "Verwijderen"}</button>` +
       (c.url ? `<a class="btn icon" href="${esc(c.url)}" download target="_blank" rel="noopener" aria-label="Downloaden" title="Downloaden"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></a>` : "");
     return `<article class="card ${isNew ? "new" : ""}" data-id="${esc(c.id)}">
-      <div class="vid">${c.url ? `<video src="${esc(c.url)}#t=0.1" controls preload="metadata" playsinline></video>` : `<div class="gone">Geen video gevonden.</div>`}${sc}${isNew ? `<span class="nb">NIEUW</span>` : ""}</div>
+      <div class="vid">${c.url ? `<video data-src="${esc(c.url)}#t=0.1" controls preload="metadata" playsinline></video>` : `<div class="gone">Geen video gevonden.</div>`}${sc}${isNew ? `<span class="nb">NIEUW</span>` : ""}</div>
       <div class="body"><h3>${esc(c.title)}</h3><span class="pill p-${esc(c.status)}">${esc(ST[c.status] || c.status)}</span><div class="meta">${tags}</div>
         <div class="stats"><div><b>${compact(c.views)}</b><small>views</small></div><div><b>${compact(c.likes)}</b><small>likes</small></div><div><b>${compact(c.comments)}</b><small>reacties</small></div></div>
         <small style="color:var(--muted)">${esc(c.created ? "Gemaakt " + ago(c.created) : "")}</small></div>
@@ -198,13 +282,16 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   }
 
   async function act(action, id) {
-    st.busy[id] = action; st.sure = null; render();
+    // Meteen tonen wat je deed; lukt het niet, dan zetten we het terug.
+    const c = st.clips.find((x) => x.id === id), before = c ? c.status : null;
+    const guess = action === "post" ? "approved" : action === "delete" ? "deleted" : "awaiting_approval";
+    st.busy[id] = action; st.sure = null; if (c && action !== "post") { c.status = guess; st.pending[id] = guess; } render();
     try {
       const j = await call({ clip_id: id, action });
-      const c = st.clips.find((x) => x.id === id); if (c) c.status = j.status;
+      if (c) { c.status = j.status || guess; st.pending[id] = c.status; }
       st.seen.add(id); saveSeen();
       toast(action === "post" ? "Goedgekeurd. De video staat in je Telegram, klaar om te posten." : action === "delete" ? "Verwijderd. Je vindt hem in de prullenbak." : "Teruggezet.");
-    } catch (e) { if (e.login) { delete st.busy[id]; return gate("Je sessie is verlopen. Log opnieuw in."); } toast("Dat lukte niet: " + e.message, true); }
+    } catch (e) { if (e.login) { delete st.busy[id]; return gate("Je sessie is verlopen. Log opnieuw in."); } if (c) { c.status = before; delete st.pending[id]; } toast("Dat lukte niet: " + e.message, true); }
     delete st.busy[id]; render();
   }
 
@@ -228,9 +315,16 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   });
   $("refresh").addEventListener("click", () => load(true));
   $("logout").addEventListener("click", async () => { try { if (sb) await sb.auth.signOut(); } catch (x) {} st.clips = []; gate(); });
-  setInterval(() => { const playing = [...document.querySelectorAll("video")].some((v) => !v.paused); const typing = document.activeElement && document.activeElement.id === "q"; if (!document.hidden && !playing && !typing && st.loaded && !Object.keys(st.busy).length) load(); }, REFRESH);
+  setInterval(() => { if (!document.hidden && st.loaded && !Object.keys(st.busy).length) load(); }, REFRESH);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && st.loaded) load(); });
-  (async () => { if (await token()) load(); else gate(); })();
+  (async () => {
+    if (await token()) {
+      $("gate").hidden = true; $("app").hidden = false;
+      $("kpis").innerHTML = '<div class="sk" style="height:78px"></div>'.repeat(5);
+      $("grid").innerHTML = '<div class="sk" style="aspect-ratio:9/14"></div>'.repeat(4); $("grid")._html = "skeleton";
+      load();
+    } else gate();
+  })();
 })();
 </script>
 </body>
